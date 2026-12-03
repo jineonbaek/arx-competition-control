@@ -46,6 +46,13 @@ def main():
             return request.fulfill(json=copy.deepcopy(execution))
         if suffix == 'api/battery-task/result':
             return request.fulfill(json=dict(run_id='demo-run', revision='r1',
+                observations=dict(
+                    d435=dict(camera='d435',status='localized',location=dict(surface_base_mm=[1,2,3]),
+                              recognition=dict(overlay='/grasp-reference/demoday-d435-first.png')),
+                    head=dict(camera='d405',status='localized',location=dict(surface_base_mm=[4,5,6]),
+                              recognition=dict(overlay='/grasp-reference/demoday-d405-first.png')),
+                    d405=dict(camera='d405',status='localized',location=dict(surface_base_mm=[4,5,6]),
+                              recognition=dict(overlay='/grasp-reference/demoday-d405-first.png'))),
                 tool_results=[dict(name='observe_battery', ok=True, data=dict(status='localized'))]))
         if suffix in ('camera-live/d435.json', 'camera-live/d405.json'):
             return request.fulfill(json=dict(state='offline'))
@@ -61,6 +68,9 @@ def main():
         page.route('**/*', route)
         page.goto('http://grasp.test/grasp-integration.html')
         page.wait_for_function("document.getElementById('lift-target-rad').value === '12.52'")
+        page.locator('#head[src]').wait_for()
+        assert page.locator('#head').get_attribute('src')=='/grasp-reference/demoday-d435-first.png'
+        assert page.locator('#recognition').get_attribute('src')=='/grasp-reference/demoday-d405-first.png'
         assert sent == []
         page.locator('#flow-demoday').check()
         page.locator('#stable-settings').evaluate('(el) => el.open = true')

@@ -109,7 +109,7 @@ function saveRecognitionProfile(forceNew){
 }
 
 function show(data){
- const head=data.observations?.head||data.observations?.d435,wrist=data.observations?.d405,coarse=data.coarse_alignment,plan=data.pick_plan,g=data.geometry;
+ const head=data.observations?.d435,wrist=data.observations?.d405,coarse=data.coarse_alignment,plan=data.pick_plan,g=data.geometry;
  el('run-label').textContent=data.run_id||'等待任务';
  el('status').textContent=data.run_id?'任务 '+data.run_id+' · '+(flowNames[data.flow?.phase]||data.flow?.phase||'starting'):'从下方开始实机流程，工具结果会在这里依次出现。';
  const observation=o=>!o?'等待本轮工具输出':o.status==='localized'?'已定位：'+xyz(o.location.surface_base_mm):(o.message||o.status);
