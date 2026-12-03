@@ -12,3 +12,19 @@
 .flow-switch:disabled label{cursor:default}
 #stable-settings,#fast-settings{margin:12px 0 18px}
 #stable-settings>summary{cursor:pointer}
+
+main{max-width:1800px}
+.grasp-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
+.grasp-content,.grasp-sidebar{min-width:0}
+.grasp-sidebar{position:sticky;top:20px;display:grid;gap:16px;max-height:calc(100vh - 40px);overflow:auto}
+.grasp-sidebar .panel{padding:18px}
+.grasp-sidebar .candidates{margin-top:0}
+.grasp-sidebar h2,.grasp-sidebar h3{margin:0 0 14px}
+.grasp-sidebar #tool-results{max-height:32vh;overflow:auto;padding-left:20px}
+.grasp-sidebar #execution-log{max-height:36vh}
+.grasp-sidebar #metrics{gap:10px}
+.grasp-sidebar pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
+.grasp-sidebar p,.grasp-sidebar li,.grasp-sidebar dd{overflow-wrap:anywhere}
+#vision-mode-setting[hidden],#plan-c-settings[hidden]{display:none}
+@media(max-width:1100px){.grasp-layout{grid-template-columns:minmax(0,1fr) 280px}}
+@media(max-width:850px){.grasp-layout{grid-template-columns:1fr}.grasp-sidebar{position:static;max-height:none}.grasp-sidebar #tool-results,.grasp-sidebar #execution-log{max-height:320px}}

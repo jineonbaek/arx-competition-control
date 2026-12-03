@@ -113,16 +113,19 @@ function executionButtons(){
  const running=execution?.status==='running';
  if(running){
    const activeFast=['fast','fast_plan_f'].includes(execution.settings?.pickup_flow);
-  el(activeFast?'flow-fast':'flow-stable').checked=true;
+  if(activeFast || !el('flow-demoday').checked)el(activeFast?'flow-fast':'flow-stable').checked=true;
  }
- const fast=el('flow-fast').checked,mode=el('vision-mode').value;
+ const fast=el('flow-fast').checked,demo=el('flow-demoday').checked;
+ const mode=demo?'plan_f':el('vision-mode').value;
  const planD=!fast&&mode==='plan_d',planF=mode==='plan_f';
  const start=execution?.settings?.fast_start;
  el('flow-switch').disabled=running||actionBusy||planDBusy;
  el('stable-settings').hidden=fast;
+ el('vision-mode-setting').hidden=demo;
+ el('plan-c-settings').hidden=demo;
  el('fast-settings').hidden=true;
  el('plan-d-panel').hidden=!planD;
- el('execute').textContent=fast?'启动快模式':'启动稳模式';
+ el('execute').textContent=demo?'启动 demoday':fast?'启动快模式':'启动稳模式';
  el('execute').disabled=actionBusy||planDBusy||running||!execution?.available||
   !el('environment-clear').checked||planD;
  const paths={plan_f:'D405 粗定位、精定位后夹取',d405:'D435 粗定位、D405 精定位后夹取',
@@ -160,10 +163,11 @@ el('save-recognition-profile').onclick=()=>saveRecognitionProfile(false);
 el('save-as-recognition-profile').onclick=()=>saveRecognitionProfile(true);
 el('delete-recognition-profile').onclick=()=>manageRecognitionProfile('delete_recognition_profile');
 try{
- if(sessionStorage.getItem('pickup-flow')==='fast')el('flow-fast').checked=true;
+ const saved=sessionStorage.getItem('pickup-flow');
+ if(['fast','demoday'].includes(saved))el('flow-'+saved).checked=true;
 }catch{}
 el('flow-switch').onchange=()=>{
- try{sessionStorage.setItem('pickup-flow',el('flow-fast').checked?'fast':'stable');}catch{}
+ try{sessionStorage.setItem('pickup-flow',el('flow-demoday').checked?'demoday':el('flow-fast').checked?'fast':'stable');}catch{}
  executionButtons();
 };
 el('fast-record').onclick=async()=>{
@@ -177,21 +181,21 @@ el('fast-record').onclick=async()=>{
 };
 el('execute').onclick=async()=>{
  if(actionBusy||el('execute').disabled)return;
- const fast=el('flow-fast').checked;
+ const fast=el('flow-fast').checked,demo=el('flow-demoday').checked;
  actionBusy=true;executionButtons();
  try{
   const payload={action:fast?'start_fast':'start',request_id:requestId(),expected_epoch:execution.command_epoch,environment_clear:true};
   {
    const lift=el('lift-target-rad'),observer=el('observer-z-mm'),planCLift=el('plan-c-lift-target-rad');
-   const mode=fast?'plan_f':el('vision-mode').value;
-   const invalid=[lift,observer,planCLift,...['recognition-profile-name','dino-prompt','qwen-task'].map(el)].find(field=>!field.checkValidity());
+   const mode=fast||demo?'plan_f':el('vision-mode').value;
+   const invalid=[lift,observer,...(mode==='fixed'?[planCLift]:[]),...['recognition-profile-name','dino-prompt','qwen-task'].map(el)].find(field=>!field.checkValidity());
    if(invalid){el('stable-settings').open=true;invalid.closest('details').open=true;invalid.reportValidity();return;}
    Object.assign(payload,{lift_target_rad:lift.valueAsNumber,observer_z_mm:observer.valueAsNumber,vision_mode:mode,recognition_profile:recognitionProfileFromForm()});
    if(mode==='fixed')payload.plan_c_lift_target_rad=planCLift.valueAsNumber;
   }
   execution=await request('/api/battery-task',payload);
   revision='';show({run_id:execution.run_id});
-  el('execution-status').textContent=fast?'快模式已启动。':'稳模式已启动。';
+  el('execution-status').textContent=demo?'demoday 已启动。':fast?'快模式已启动。':'稳模式已启动。';
  }catch(e){el('execution-status').textContent=e.message;}
  finally{actionBusy=false;executionButtons();}
 };
