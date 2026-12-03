@@ -104,6 +104,8 @@ class Models:
         # Preserve Plan F selection without Plan A's fixed D435 corner exclusion.
         selection_camera=None if args.get('pickup_flow')=='demoday' else camera
         observation_stage='first' if self.head_target is None else 'reobserve'
+        if args.get('pickup_flow')=='demoday':
+            observation_stage='first' if camera=='d435' else 'reobserve'
         reference_ids=(args.get('reference_images') or {}).get(observation_stage,[])
         if not force_qwen and camera=='d405' and 'base_from_object' in self.pose:
             try:
@@ -126,8 +128,11 @@ class Models:
                 chosen=local_choice(candidates,frame,vision,image,
                     self.head_target if camera=='d405' else None)
         if chosen is None:
-            from .battery_references import reference_image
-            reference=[reference_image(identity) for identity in reference_ids] if reference_ids else load_reference()
+            from .battery_references import reference_image,reference_pair
+            if args.get('pickup_flow')=='demoday' and reference_ids:
+                reference=[im for identity in reference_ids for im in reference_pair(identity)]
+            else:
+                reference=[reference_image(identity) for identity in reference_ids] if reference_ids else load_reference()
             judge=QwenJudge(ROOT/'agent/.secrets/qwen.env')
             try:
                 report=run_frame(vision,judge,image,reference,qwen_task,output,camera=selection_camera,

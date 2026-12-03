@@ -59,6 +59,7 @@ def segment(store,ident,output,cancelled):
         arguments['pickup_flow']=store.state.get('battery_task_settings',{}).get('pickup_flow')
         profile=store.state.get('battery_task_settings',{}).get('recognition_profile')
         if profile:
+            if arguments['pickup_flow']=='demoday':profile=profile.get('camera_profiles',{}).get(camera,profile)
             arguments.update(dino_prompt=profile['dino_prompt'],qwen_task=profile['qwen_task'],
                              recognition_profile_id=profile['id'])
             arguments['reference_images']=profile.get('reference_images',{})

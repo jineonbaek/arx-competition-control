@@ -26,6 +26,7 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
         spec=importlib.util.spec_from_file_location('selected_profile_pipeline',VISION/'pipeline.py')
         self.pipeline=importlib.util.module_from_spec(spec)
         with patch.dict(sys.modules,target=self.target):spec.loader.exec_module(self.pipeline)
+        self.judge_class=self.pipeline.QwenJudge
         self.judge=SimpleNamespace(records=[],select=Mock(return_value={'status':'selected','candidate_id':1}),
             review=Mock(side_effect=AssertionError('No extra Qwen mask review')))
         self.pipeline.QwenJudge=Mock(return_value=self.judge)
@@ -89,10 +90,42 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
         from battery_task import DEFAULT_RECOGNITION_PROFILES
         refs=DEFAULT_RECOGNITION_PROFILES['demoday']['reference_images']
         self.target.load_reference=Mock(side_effect=AssertionError('Old drone reference used'))
-        for name,stage in [('demo-first','first'),('demo-next','reobserve')]:
-            result,_=self.segment(name,references=refs)
+        for camera,stage,size in [('d435','first',(110,86)),('d405','reobserve',(111,89))]:
+            np.savez(self.root/'frame.npz',camera_id=camera)
+            result,_=self.segment('demo-'+camera,references=refs,pickup_flow='demoday')
             self.assertEqual(result['reference_image_ids'],refs[stage])
-            self.assertEqual([im.size for im in self.judge.select.call_args.args[1]],[(110,86),(111,89)])
+            self.assertEqual([im.size for im in self.judge.select.call_args.args[1]],[(640,480),size])
+            self.assertTrue(all(camera.upper() in im.info['qwen_reference_label'] for im in self.judge.select.call_args.args[1]))
+            self.assertEqual(self.judge.select.call_args.args[3],'selected battery task')
+        # A D405 fallback without a prior successful target still uses the D405 view.
+        self.worker=Models();self.worker.vision=Mock()
+        self.worker.vision.detect.return_value=[self.row];self.worker.vision.segment.return_value=(self.mask,.95)
+        result,_=self.segment('demo-d405-no-prior',references=refs,pickup_flow='demoday')
+        self.assertEqual(result['reference_image_ids'],refs['reobserve'])
+
+    def test_qwen_message_contains_labeled_pair_and_current_scene_without_task_edit(self):
+        import base64
+        from io import BytesIO
+        judge=self.judge_class.__new__(self.judge_class)
+        judge.client=Mock();judge.records=[]
+        judge.client.complete.return_value={'tool_calls':[{'function':{'name':'report_visual_result',
+            'arguments':'{"status":"selected","candidate_id":1,"reason":"matching battery","confidence":0.9}'}}]}
+        # Exercise the real run_frame -> shape conversion -> select -> HTTP message assembly.
+        self.pipeline.QwenJudge=Mock(return_value=judge)
+        self.worker.head_target=np.array([100.,20.,500.])
+        refs={'first':['demoday-d435-first'],'reobserve':['demoday-d405-first']}
+        result,_=self.segment('message-pair',references=refs,pickup_flow='demoday')
+        content=judge.client.complete.call_args.args[0][1]['content']
+        labels=[part['text'] for part in content if part['type']=='text']
+        self.assertIn('Task: selected battery task CURRENT size=',labels[0])
+        self.assertIn('REFERENCE full scene',labels[1])
+        self.assertIn('D405',labels[1]);self.assertIn('REFERENCE battery crop',labels[2])
+        self.assertEqual(labels[3],'CURRENT scene')
+        images=[part['image_url']['url'] for part in content if part['type']=='image_url']
+        self.assertEqual([Image.open(BytesIO(base64.b64decode(url.split(',',1)[1]))).size for url in images],
+            [(640,480),(111,89),(80,60)])
+        self.assertEqual(result['path'],'qwen_fallback')
+        judge.client.complete.assert_called_once()
 
     def test_task_profile_and_mode_are_forwarded_to_worker(self):
         from agent.grasp_pipeline import segment
@@ -131,6 +164,26 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
         np.testing.assert_array_equal(local.call_args.args[4],[110.,25.,510.])
         np.testing.assert_array_equal(self.worker.head_target,[110.,25.,510.])
         self.judge.select.assert_called_once()
+
+    def test_demoday_task_forwards_only_the_actual_camera_profile(self):
+        from agent.grasp_pipeline import segment
+        from battery_task import DEFAULT_RECOGNITION_PROFILES
+        profile=DEFAULT_RECOGNITION_PROFILES['demoday']
+        store=Mock();store.path=self.root
+        store.state={'battery_task_settings':{'vision_mode':'plan_f','pickup_flow':'demoday','recognition_profile':profile}}
+        store.perception_session.call.return_value={'status':'needs_new_observation','output':str(self.root/'source')}
+        store.image_path.return_value=self.root/'rgb.png'
+        for camera in ('d435','d405'):
+            store.observation.return_value={'camera_id':camera}
+            output=self.root/('forward-'+camera);output.mkdir()
+            with patch('agent.grasp_pipeline.frame_path',return_value=self.root/'frame.npz'):
+                segment(store,'observation',output,lambda:False)
+            arguments=store.perception_session.call.call_args.args[1]
+            chosen=profile['camera_profiles'][camera]
+            self.assertEqual(arguments['recognition_profile_id'],chosen['id'])
+            self.assertEqual(arguments['dino_prompt'],chosen['dino_prompt'])
+            self.assertEqual(arguments['qwen_task'],chosen['qwen_task'])
+            self.assertEqual(arguments['reference_images'],chosen['reference_images'])
 
     def test_demoday_first_d405_without_inherited_target_still_uses_qwen(self):
         result,local=self.segment('demo-missing-target',chosen=(self.row,self.mask,.95),pickup_flow='demoday')

@@ -21,6 +21,7 @@
 <div class="recognition-fields">
 <label>提示词方案<select id="recognition-profile"></select><small>选择后，本轮 DINO 和 Qwen 都使用此方案</small></label>
 <label>方案名称<input id="recognition-profile-name" maxlength="80" required></label>
+<label id="recognition-camera-setting" hidden>相机识别方案<select id="recognition-camera"><option value="d435">D435 · 首次观察</option><option value="d405">D405 · 近处观察兜底</option></select><small>按实际相机自动调用；D405 仅在本地关联或跟踪无法确认目标时调用 Qwen。保存时包含两套方案。</small></label>
 <label class="wide">DINO 提示词<textarea id="dino-prompt" maxlength="1000" rows="3" required></textarea></label>
 <label>首次观察参考图（可多选）<select id="reference-first" multiple size="4"></select><small>首次定位自动使用；Ctrl/Command 可多选</small><div id="reference-first-preview"></div></label>
 <label>再次观察参考图（可多选）<select id="reference-reobserve" multiple size="4"></select><small>接近后再次识别时自动使用</small><div id="reference-reobserve-preview"></div></label>

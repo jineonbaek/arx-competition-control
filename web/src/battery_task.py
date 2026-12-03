@@ -64,12 +64,42 @@ DEFAULT_RECOGNITION_PROFILES={
 
 }
 
+DEMODAY_DINO_PROMPT='battery pack . rectangular battery pack with a handle .'
+DEMODAY_REFERENCE_TASK=(
+    '本次参考图按完整场景、电池局部的顺序提供，局部图裁剪自前一张完整图，两张图描述同一个电池。'
+    '完整图用于比较电池与仓口、仓壁和桌面的关系；局部图用于比较外露端面的圆角矩形轮廓、横向提手开口及相连实体提手。'
+    '结合这两类依据在 CURRENT 当前图像中选择电池，不要照搬参考图的像素位置、大小或朝向。\n\n'
+    '目标是电池当前可见的整体部分，包括相连的提手、端面及可见上表面或侧面。'
+    '不要只选孔洞、孔内背景或独立的一小段提手，不要补全藏在仓内的不可见部分。'
+    '这是打印复现件，不要求官方电池的标签、接口、指示灯或表面纹理，主要依据几何结构和连接关系，不依赖颜色。'
+    '排除仓体外壳、仓口边框、仓内底板和空仓空间；画面近处的大型夹板、夹指及内衬属于机器人，即使呈长方形或带开口也不能选作电池。'
+    '机械臂、显示器、线缆、桌沿和标定图案同样不是目标。\n\n'
+    '按现有工具的结构化协议输出，有合适候选时选择对应 candidate_id，不要编造编号。'
+    '无法可靠区分时返回 ambiguous，明确没有可见电池时返回 not_found。简短说明当前图像中支持选择的结构依据，不要输出运动指令或判断夹持是否成功。')
+DEMODAY_CAMERA_PROFILES={
+    'd435':{'id':'demoday-d435','name':'demoday · D435 · 首次观察',
+        'dino_prompt':DEMODAY_DINO_PROMPT,
+        'qwen_task':('当前图像来自固定头部相机 D435，用于初始粗定位，为 D405 观察位规划提供目标位置。'
+            '请找到部分插在桌面打印电池仓内、外露端部朝向机器人一侧的可拆卸电池。'
+            '视角较高，可能同时看到桌面、电池仓顶部和电池外露端部；电池可能较小或靠近画面边缘，不要求位于中心。'
+            '重点结合电池外露轮廓及其伸入仓口的关系判断，远处看不清提手开口时，不应仅据此排除目标。\n\n'+DEMODAY_REFERENCE_TASK),
+        'reference_images':{'first':['demoday-d435-first'],'reobserve':['demoday-d435-first']}},
+    'd405':{'id':'demoday-d405','name':'demoday · D405 · 近处观察兜底',
+        'dino_prompt':DEMODAY_DINO_PROMPT,
+        'qwen_task':('当前图像来自右臂手部相机 D405，这是本地目标关联或跟踪无法确认电池时的兜底重新识别任务。'
+            '请找到部分插在桌面打印电池仓内、外露端部朝向机器人夹爪的同一块可拆卸电池。'
+            '重点比较电池外露端面上的横向长圆角矩形提手开口、相邻实体提手条，以及它们与端面的连接结构。'
+            '近距离下目标可能较大、倾斜、被夹指遮挡或部分超出画面；不要求看到完整电池、完整仓体或提手恰好位于两夹指正中。'
+            '提手不清晰时结合相连端面和可见主体判断；尤其排除近处大型夹板、夹指及内衬。\n\n'+DEMODAY_REFERENCE_TASK),
+        'reference_images':{'first':['demoday-d405-first'],'reobserve':['demoday-d405-first']}},
+}
 DEFAULT_RECOGNITION_PROFILES['demoday']={
-    **DEFAULT_RECOGNITION_PROFILES['battery'],
+    **DEMODAY_CAMERA_PROFILES['d435'],
     'id':'demoday','name':'demoday',
+    'camera_profiles':DEMODAY_CAMERA_PROFILES,
     'reference_images':{
-        'first':['demoday-d435-first','demoday-d405-first'],
-        'reobserve':['demoday-d435-first','demoday-d405-first']},
+        'first':['demoday-d435-first'],
+        'reobserve':['demoday-d405-first']},
 }
 
 
@@ -167,7 +197,7 @@ class BatteryTask:
     @staticmethod
     def _recognition_profile(value):
         if (not isinstance(value,dict) or not {'id','name','dino_prompt','qwen_task'}<=set(value)
-                or set(value)-{'id','name','dino_prompt','qwen_task','reference_images'}):
+                or set(value)-{'id','name','dino_prompt','qwen_task','reference_images','camera_profiles'}):
             raise ValueError('识别方案须包含 id、名称、DINO 提示词和 Qwen 任务')
         limits={'id':80,'name':80,'dino_prompt':1000,'qwen_task':1800}
         clean={}
@@ -186,6 +216,12 @@ class BatteryTask:
                            or len(set(ids))!=len(ids) for ids in refs.values())):
                 raise ValueError('参考图须为已有D405图号，分别设置首次和再次观察')
             clean['reference_images']=copy.deepcopy(refs)
+        if 'camera_profiles' in value:
+            profiles=value['camera_profiles']
+            if (not isinstance(profiles,dict) or set(profiles)!={'d435','d405'}
+                    or any(not isinstance(p,dict) or 'camera_profiles' in p for p in profiles.values())):
+                raise ValueError('相机识别方案须分别设置 D435 和 D405')
+            clean['camera_profiles']={camera:BatteryTask._recognition_profile(p) for camera,p in profiles.items()}
         return clean
 
     def _load_recognition_profiles(self):

@@ -31,6 +31,10 @@ def main():
                 sent.append(data)
                 if data['action'] == 'cancel':
                     execution.update(status='cancelled', available=True, settings=settings)
+                elif data['action']=='save_recognition_profile':
+                    settings.update(recognition_profile=data['profile'],recognition_profiles=[data['profile']],
+                                    selected_recognition_profile_id=data['profile']['id'])
+                    execution['settings']=settings
                 else:
                     assert data['action'] in ('start', 'start_fast', 'start_demoday'), data
                     assert data['expected_epoch'] == 12 and data['environment_clear'] is True
@@ -121,6 +125,36 @@ def main():
             page.set_viewport_size(dict(width=width, height=900))
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
         page.screenshot(path=str(args.output / 'grasp-demoday-mobile.png'))
+        # Both camera tasks survive editing, camera switching, save/reload and start.
+        cameras={camera:dict(id='demoday-'+camera,name=camera,dino_prompt='battery pack .',
+                            qwen_task=camera+' task',reference_images={'first':[],'reobserve':[]})
+                 for camera in ('d435','d405')}
+        demo=dict(id='demoday',name='demoday',dino_prompt=cameras['d435']['dino_prompt'],
+                  qwen_task=cameras['d435']['qwen_task'],camera_profiles=cameras)
+        settings.update(recognition_profile=demo,recognition_profiles=[demo],selected_recognition_profile_id='demoday')
+        page.set_viewport_size(dict(width=1920,height=1080));page.reload()
+        page.wait_for_function("document.getElementById('qwen-task').value === 'd435 task'")
+        page.locator('#stable-settings').evaluate('(el) => el.open = true')
+        assert page.locator('#recognition-camera-setting').is_visible()
+        page.locator('#qwen-task').fill('d435 edited')
+        page.locator('#recognition-camera').select_option('d405')
+        assert page.locator('#qwen-task').input_value()=='d405 task'
+        page.locator('#qwen-task').fill('d405 edited')
+        page.locator('#recognition-camera').select_option('d435')
+        assert page.locator('#qwen-task').input_value()=='d435 edited'
+        page.locator('#save-recognition-profile').click()
+        page.wait_for_function("document.getElementById('recognition-profile').value.startsWith('custom-')")
+        saved=sent[-1]['profile']
+        assert saved['camera_profiles']['d435']['qwen_task']=='d435 edited'
+        assert saved['camera_profiles']['d405']['qwen_task']=='d405 edited'
+        page.reload()
+        page.wait_for_function("document.getElementById('qwen-task').value === 'd435 edited'")
+        page.locator('#stable-settings').evaluate('(el) => el.open = true')
+        page.locator('#environment-clear').check();page.locator('#execute').click()
+        page.wait_for_function("!document.getElementById('stop-task').disabled")
+        assert sent[-1]['recognition_profile']==saved
+        assert page.locator('#recognition-camera').is_disabled()
+        page.screenshot(path=str(args.output/'grasp-demoday-camera-tasks.png'))
         assert not errors, errors
         browser.close()
     print(json.dumps(dict(browser_errors=errors, mocked_actions=len(sent),
