@@ -23,8 +23,8 @@
 <label>方案名称<input id="recognition-profile-name" maxlength="80" required></label>
 <label id="recognition-camera-setting" hidden>相机识别方案<select id="recognition-camera"><option value="d435">D435 · 首次观察</option><option value="d405">D405 · 近处观察兜底</option></select><small>按实际相机自动调用；D405 仅在本地关联或跟踪无法确认目标时调用 Qwen。保存时包含两套方案。</small></label>
 <label class="wide">DINO 提示词<textarea id="dino-prompt" maxlength="1000" rows="3" required></textarea></label>
-<label>首次观察参考图（可多选）<select id="reference-first" multiple size="4"></select><small>首次定位自动使用；Ctrl/Command 可多选</small><div id="reference-first-preview"></div></label>
-<label>再次观察参考图（可多选）<select id="reference-reobserve" multiple size="4"></select><small>接近后再次识别时自动使用</small><div id="reference-reobserve-preview"></div></label>
+<label><span id="reference-first-title">首次观察参考图（可多选）</span><select id="reference-first" multiple size="4"></select><small id="reference-first-hint">首次定位自动使用；Ctrl/Command 可多选</small><div id="reference-first-preview"></div></label>
+<label id="reference-reobserve-setting"><span>再次观察参考图（可多选）</span><select id="reference-reobserve" multiple size="4"></select><small>接近后再次识别时自动使用</small><div id="reference-reobserve-preview"></div></label>
 <label class="wide">Qwen 任务描述<textarea id="qwen-task" maxlength="1800" rows="8" required></textarea></label>
 </div>
 <div class="grasp-actions"><button id="save-recognition-profile" type="button" class="button secondary">保存方案</button><button id="save-as-recognition-profile" type="button" class="button secondary">另存为新方案</button><button id="delete-recognition-profile" type="button" class="button danger">删除自定义方案</button><span id="recognition-profile-status" role="status">正在读取方案…</span></div>

@@ -48,12 +48,15 @@ function recognitionProfileFromForm(identity=el('recognition-profile').value){
  if(!recognitionDraft?.camera_profiles)return profile;
  if(!recognitionCameraActive)return {...profile,camera_profiles:structuredClone(recognitionDraft.camera_profiles)};
  const cameras=structuredClone(recognitionDraft.camera_profiles);
- cameras[recognitionCamera]={...cameras[recognitionCamera],dino_prompt:profile.dino_prompt,qwen_task:profile.qwen_task,reference_images:refs};
+ cameras[recognitionCamera]={...cameras[recognitionCamera],dino_prompt:profile.dino_prompt,qwen_task:profile.qwen_task,reference_images:refs.first};
  return {...recognitionDraft,id:identity,name:profile.name,camera_profiles:cameras};
 }
 function showReferences(refs={}){
+ el('reference-reobserve-setting').hidden=recognitionCameraActive;
+ el('reference-first-title').textContent=recognitionCameraActive?recognitionCamera.toUpperCase()+' 参考图（可多选）':'首次观察参考图（可多选）';
+ el('reference-first-hint').textContent=recognitionCameraActive?'本相机识别统一使用这组参考图，自动提供完整场景和电池局部。':'首次定位自动使用；Ctrl/Command 可多选';
  for(const stage of ['first','reobserve']){
-  const select=el('reference-'+stage),chosen=refs[stage]||[];
+  const select=el('reference-'+stage),chosen=Array.isArray(refs)?(stage==='first'?refs:[]):refs[stage]||[];
   select.replaceChildren(...referenceCatalog.map(row=>Object.assign(document.createElement('option'),{value:row.id,textContent:row.label,selected:chosen.includes(row.id)})));
   referencePreview(stage);
  }

@@ -83,7 +83,7 @@ DEMODAY_CAMERA_PROFILES={
             '请找到部分插在桌面打印电池仓内、外露端部朝向机器人一侧的可拆卸电池。'
             '视角较高，可能同时看到桌面、电池仓顶部和电池外露端部；电池可能较小或靠近画面边缘，不要求位于中心。'
             '重点结合电池外露轮廓及其伸入仓口的关系判断，远处看不清提手开口时，不应仅据此排除目标。\n\n'+DEMODAY_REFERENCE_TASK),
-        'reference_images':{'first':['demoday-d435-first'],'reobserve':['demoday-d435-first']}},
+        'reference_images':['demoday-d435-first']},
     'd405':{'id':'demoday-d405','name':'demoday · D405 · 近处观察兜底',
         'dino_prompt':DEMODAY_DINO_PROMPT,
         'qwen_task':('当前图像来自右臂手部相机 D405，这是本地目标关联或跟踪无法确认电池时的兜底重新识别任务。'
@@ -91,7 +91,7 @@ DEMODAY_CAMERA_PROFILES={
             '重点比较电池外露端面上的横向长圆角矩形提手开口、相邻实体提手条，以及它们与端面的连接结构。'
             '近距离下目标可能较大、倾斜、被夹指遮挡或部分超出画面；不要求看到完整电池、完整仓体或提手恰好位于两夹指正中。'
             '提手不清晰时结合相连端面和可见主体判断；尤其排除近处大型夹板、夹指及内衬。\n\n'+DEMODAY_REFERENCE_TASK),
-        'reference_images':{'first':['demoday-d405-first'],'reobserve':['demoday-d405-first']}},
+        'reference_images':['demoday-d405-first']},
 }
 DEFAULT_RECOGNITION_PROFILES['demoday']={
     **DEFAULT_RECOGNITION_PROFILES['battery'],
@@ -195,7 +195,7 @@ class BatteryTask:
             atomic_json(self.plan_c_path,self.plan_c)
 
     @staticmethod
-    def _recognition_profile(value):
+    def _recognition_profile(value,*,camera_profile=False):
         if (not isinstance(value,dict) or not {'id','name','dino_prompt','qwen_task'}<=set(value)
                 or set(value)-{'id','name','dino_prompt','qwen_task','reference_images','camera_profiles'}):
             raise ValueError('识别方案须包含 id、名称、DINO 提示词和 Qwen 任务')
@@ -210,18 +210,26 @@ class BatteryTask:
             raise ValueError('识别方案 id 仅允许字母、数字、横线和下划线')
         if 'reference_images' in value:
             refs=value['reference_images']
-            if (not isinstance(refs,dict) or set(refs)!={'first','reobserve'}
-                    or any(not isinstance(ids,list) or not ids or len(ids)>len(REFERENCES)
-                           or any(not isinstance(v,str) or v not in REFERENCES for v in ids)
-                           or len(set(ids))!=len(ids) for ids in refs.values())):
-                raise ValueError('参考图须为已有D405图号，分别设置首次和再次观察')
+            def valid_ids(ids):
+                return (isinstance(ids,list) and bool(ids) and len(ids)<=len(REFERENCES)
+                    and all(isinstance(v,str) and v in REFERENCES for v in ids)
+                    and len(set(ids))==len(ids))
+            if camera_profile and isinstance(refs,list):
+                if not valid_ids(refs):raise ValueError('相机参考图须为已有图号列表')
+            else:
+                if (not isinstance(refs,dict) or set(refs)!={'first','reobserve'}
+                        or not all(valid_ids(ids) for ids in refs.values())):
+                    raise ValueError('参考图须为已有图号，分别设置首次和再次观察')
+                if camera_profile:
+                    # Preserve saved camera selections from the former two-field form.
+                    refs=list(dict.fromkeys(refs['first']+refs['reobserve']))
             clean['reference_images']=copy.deepcopy(refs)
         if 'camera_profiles' in value:
             profiles=value['camera_profiles']
             if (not isinstance(profiles,dict) or set(profiles)!={'d435','d405'}
                     or any(not isinstance(p,dict) or 'camera_profiles' in p for p in profiles.values())):
                 raise ValueError('相机识别方案须分别设置 D435 和 D405')
-            clean['camera_profiles']={camera:BatteryTask._recognition_profile(p) for camera,p in profiles.items()}
+            clean['camera_profiles']={camera:BatteryTask._recognition_profile(p,camera_profile=True) for camera,p in profiles.items()}
         return clean
 
     def _load_recognition_profiles(self):

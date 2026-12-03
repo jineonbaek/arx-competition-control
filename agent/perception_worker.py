@@ -104,9 +104,14 @@ class Models:
         # Preserve Plan F selection without Plan A's fixed D435 corner exclusion.
         selection_camera=None if args.get('pickup_flow')=='demoday' else camera
         observation_stage='first' if self.head_target is None else 'reobserve'
+        references=args.get('reference_images') or {}
         if args.get('pickup_flow')=='demoday':
-            observation_stage='first' if camera=='d435' else 'reobserve'
-        reference_ids=(args.get('reference_images') or {}).get(observation_stage,[])
+            observation_stage='first' if initial_demoday_target else 'reobserve'
+            # Older task snapshots may still contain per-stage camera references.
+            reference_ids=(references if isinstance(references,list) else
+                references.get('first' if camera=='d435' else 'reobserve',[]))
+        else:
+            reference_ids=references.get(observation_stage,[])
         if not force_qwen and camera=='d405' and 'base_from_object' in self.pose:
             try:
                 box=projected_box(frame,self.pose)

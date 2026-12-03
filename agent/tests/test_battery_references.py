@@ -23,7 +23,7 @@ class ReferenceTests(unittest.TestCase):
             self.assertIn(camera.upper(),p['qwen_task'])
             self.assertIn('完整场景',p['qwen_task']);self.assertIn('电池局部',p['qwen_task'])
             self.assertNotIn('无人机',p['qwen_task'])
-            self.assertTrue(all(ids==['demoday-'+camera+'-first'] for ids in p['reference_images'].values()))
+            self.assertEqual(p['reference_images'],['demoday-'+camera+'-first'])
         self.assertIn('无人机',original['qwen_task'])
         expected=['demoday-d435-first','demoday-d405-first']
         self.assertEqual(demo['reference_images'],{'first':expected,'reobserve':expected})
@@ -52,6 +52,18 @@ class ReferenceTests(unittest.TestCase):
                 self.assertEqual(im.convert('L').convert('RGB').info['qwen_reference_label'],im.info['qwen_reference_label'])
         self.assertEqual(REFERENCES['demoday-d435-first']['label'],'demoday · D435 · 首次观察')
         self.assertEqual(REFERENCES['demoday-d405-first']['label'],'demoday · D405 · 近处观察')
+
+    def test_old_camera_stage_fields_load_as_one_list_without_losing_selections(self):
+        import copy
+        demo=copy.deepcopy(DEFAULT_RECOGNITION_PROFILES['demoday'])
+        demo['camera_profiles']['d405']['reference_images']={
+            'first':['demoday-d405-first'],'reobserve':['demoday-d405-first','d405-02']}
+        result=BatteryTask._recognition_profile(demo)
+        self.assertEqual(result['camera_profiles']['d405']['reference_images'],['demoday-d405-first','d405-02'])
+        self.assertEqual(result['reference_images'],demo['reference_images'])
+        for bad in ([],['../../other'],['demoday-d405-first']*2):
+            demo['camera_profiles']['d405']['reference_images']=bad
+            with self.assertRaises(ValueError):BatteryTask._recognition_profile(demo)
 
     def test_reference_ids_roundtrip_and_reject_unknown_paths(self):
         profile=DEFAULT_RECOGNITION_PROFILES['battery']

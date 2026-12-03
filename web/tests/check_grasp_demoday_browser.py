@@ -127,18 +127,26 @@ def main():
         page.screenshot(path=str(args.output / 'grasp-demoday-mobile.png'))
         # Both camera tasks survive editing, camera switching, save/reload and start.
         cameras={camera:dict(id='demoday-'+camera,name=camera,dino_prompt='battery pack .',
-                            qwen_task=camera+' task',reference_images={'first':[],'reobserve':[]})
+                            qwen_task=camera+' task',reference_images=['demoday-'+camera+'-first'])
                  for camera in ('d435','d405')}
         demo=dict(id='demoday',name='demoday',dino_prompt='legacy dino',
                   qwen_task='legacy task',camera_profiles=cameras)
-        settings.update(recognition_profile=demo,recognition_profiles=[demo],selected_recognition_profile_id='demoday')
+        catalog=[dict(id='demoday-'+camera+'-first',label=camera,
+                      url='grasp-reference/demoday-'+camera+'-first.png') for camera in ('d435','d405')]
+        settings.update(recognition_profile=demo,recognition_profiles=[demo],selected_recognition_profile_id='demoday',reference_catalog=catalog)
         page.set_viewport_size(dict(width=1920,height=1080));page.reload()
         page.wait_for_function("document.getElementById('qwen-task').value === 'd435 task'")
         page.locator('#stable-settings').evaluate('(el) => el.open = true')
         assert page.locator('#recognition-camera-setting').is_visible()
+        assert page.locator('#reference-first-title').inner_text()=='D435 参考图（可多选）'
+        assert page.locator('#reference-reobserve-setting').is_hidden()
+        assert page.locator('#reference-first option:checked').get_attribute('value')=='demoday-d435-first'
         page.locator('#qwen-task').fill('d435 edited')
         page.locator('#recognition-camera').select_option('d405')
         assert page.locator('#qwen-task').input_value()=='d405 task'
+        assert page.locator('#reference-first-title').inner_text()=='D405 参考图（可多选）'
+        assert page.locator('#reference-reobserve-setting').is_hidden()
+        assert page.locator('#reference-first option:checked').get_attribute('value')=='demoday-d405-first'
         page.locator('#qwen-task').fill('d405 edited')
         page.locator('#recognition-camera').select_option('d435')
         assert page.locator('#qwen-task').input_value()=='d435 edited'
@@ -147,11 +155,15 @@ def main():
         saved=sent[-1]['profile']
         assert saved['camera_profiles']['d435']['qwen_task']=='d435 edited'
         assert saved['camera_profiles']['d405']['qwen_task']=='d405 edited'
+        for camera in cameras:
+            assert saved['camera_profiles'][camera]['reference_images']==['demoday-'+camera+'-first']
         page.reload()
         page.wait_for_function("document.getElementById('qwen-task').value === 'd435 edited'")
         page.locator('#stable-settings').evaluate('(el) => el.open = true')
         page.locator('#flow-stable').check()
         assert page.locator('#recognition-camera-setting').is_hidden()
+        assert page.locator('#reference-reobserve-setting').is_visible()
+        assert page.locator('#reference-first-title').inner_text()=='首次观察参考图（可多选）'
         assert page.locator('#qwen-task').input_value()=='legacy task'
         page.locator('#flow-demoday').check()
         assert page.locator('#qwen-task').input_value()=='d435 edited'

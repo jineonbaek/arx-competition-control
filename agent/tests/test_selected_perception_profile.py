@@ -90,11 +90,12 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
         from battery_task import DEFAULT_RECOGNITION_PROFILES
         profiles=DEFAULT_RECOGNITION_PROFILES['demoday']['camera_profiles']
         self.target.load_reference=Mock(side_effect=AssertionError('Old drone reference used'))
-        for camera,stage,size in [('d435','first',(110,86)),('d405','reobserve',(111,89))]:
+        for camera,size in [('d435',(110,86)),('d405',(111,89))]:
             refs=profiles[camera]['reference_images']
             np.savez(self.root/'frame.npz',camera_id=camera)
             result,_=self.segment('demo-'+camera,references=refs,pickup_flow='demoday')
-            self.assertEqual(result['reference_image_ids'],refs[stage])
+            self.assertEqual(result['reference_image_ids'],refs)
+            self.assertEqual(result['observation_stage'],'first')
             self.assertEqual([im.size for im in self.judge.select.call_args.args[1]],[(640,480),size])
             self.assertTrue(all(camera.upper() in im.info['qwen_reference_label'] for im in self.judge.select.call_args.args[1]))
             self.assertEqual(self.judge.select.call_args.args[3],'selected battery task')
@@ -102,7 +103,11 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
         self.worker=Models();self.worker.vision=Mock()
         self.worker.vision.detect.return_value=[self.row];self.worker.vision.segment.return_value=(self.mask,.95)
         result,_=self.segment('demo-d405-no-prior',references=refs,pickup_flow='demoday')
-        self.assertEqual(result['reference_image_ids'],refs['reobserve'])
+        self.assertEqual(result['reference_image_ids'],refs)
+        self.assertEqual(result['observation_stage'],'first')
+        result,_=self.segment('demo-d405-repeat',references=refs,pickup_flow='demoday')
+        self.assertEqual(result['reference_image_ids'],refs)
+        self.assertEqual(result['observation_stage'],'reobserve')
 
     def test_qwen_message_contains_labeled_pair_and_current_scene_without_task_edit(self):
         import base64
@@ -114,7 +119,7 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
         # Exercise the real run_frame -> shape conversion -> select -> HTTP message assembly.
         self.pipeline.QwenJudge=Mock(return_value=judge)
         self.worker.head_target=np.array([100.,20.,500.])
-        refs={'first':['demoday-d435-first'],'reobserve':['demoday-d405-first']}
+        refs=['demoday-d405-first']
         result,_=self.segment('message-pair',references=refs,pickup_flow='demoday')
         content=judge.client.complete.call_args.args[0][1]['content']
         labels=[part['text'] for part in content if part['type']=='text']
