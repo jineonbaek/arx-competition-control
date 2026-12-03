@@ -1,8 +1,9 @@
 import * as THREE from '../vendor/lift2-preview/three.module.js';
 import {OrbitControls} from '../vendor/lift2-preview/OrbitControls.js';
 import {frameFresh,cameraImagePath} from './camera-freshness.js';
-import {flowNames,renderExecutionLog,renderToolResults} from './grasp-task-view.js';
+import {flowNames,renderExecutionLog,renderToolResults,bindExecutionLogCopy} from './grasp-task-view.js';
 const el=id=>document.getElementById(id);
+bindExecutionLogCopy(el('copy-execution-log'),el('execution-log'));
 let execution=null,revision='',geometry=null,geometryKey='',settingsLoaded=false;
 let recognitionProfiles=[],referenceCatalog=[];
 let recognitionDraft=null,recognitionCamera='d435',recognitionCameraActive=false;

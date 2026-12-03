@@ -22,6 +22,7 @@ main{max-width:1800px}
 .grasp-sidebar h2,.grasp-sidebar h3{margin:0 0 14px}
 .grasp-sidebar #tool-results{max-height:32vh;overflow:auto;padding-left:20px}
 .grasp-sidebar #execution-log{max-height:36vh}
+#execution-log{overscroll-behavior:contain;user-select:text;cursor:text}
 .grasp-sidebar #metrics{gap:10px}
 .grasp-sidebar pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
 .grasp-sidebar p,.grasp-sidebar li,.grasp-sidebar dd{overflow-wrap:anywhere}

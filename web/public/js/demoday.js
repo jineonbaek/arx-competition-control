@@ -1,8 +1,9 @@
 import {frameFresh,cameraImagePath} from './camera-freshness.js';
-import {flowNames,renderExecutionLog,renderToolResults} from './grasp-task-view.js';
+import {flowNames,renderExecutionLog,renderToolResults,bindExecutionLogCopy} from './grasp-task-view.js';
 
 // Reuse the automatic-grasp page's image sources, freshness rules and polling.
 const el=id=>document.getElementById(id);
+bindExecutionLogCopy(el('copy-execution-log'),el('execution-log'));
 let revision='';
 function image(id,src){const img=el(id);img.hidden=!src;if(src){if(img.getAttribute('src')!==src)img.src=src;}else img.removeAttribute('src');}
 const xyz=p=>p.map(v=>v.toFixed(1)).join(' / ')+' mm';
