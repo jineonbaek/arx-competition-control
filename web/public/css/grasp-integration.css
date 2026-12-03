@@ -25,6 +25,6 @@ main{max-width:1800px}
 .grasp-sidebar #metrics{gap:10px}
 .grasp-sidebar pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
 .grasp-sidebar p,.grasp-sidebar li,.grasp-sidebar dd{overflow-wrap:anywhere}
-#vision-mode-setting[hidden],#plan-c-settings[hidden]{display:none}
+#vision-mode-setting[hidden],#plan-c-settings[hidden],#observer-z-setting[hidden]{display:none}
 @media(max-width:1100px){.grasp-layout{grid-template-columns:minmax(0,1fr) 280px}}
 @media(max-width:850px){.grasp-layout{grid-template-columns:1fr}.grasp-sidebar{position:static;max-height:none}.grasp-sidebar #tool-results,.grasp-sidebar #execution-log{max-height:320px}}

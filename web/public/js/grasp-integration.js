@@ -4,6 +4,8 @@ import {frameFresh,cameraImagePath} from './camera-freshness.js';
 const el=id=>document.getElementById(id);
 let execution=null,revision='',geometry=null,geometryKey='',settingsLoaded=false;
 let recognitionProfiles=[],referenceCatalog=[];
+const demodayLiftTargetRad=5.52;
+let previousFlow='stable',otherLiftTarget=null;
 const requestId=()=>crypto.randomUUID?.()||([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
 async function request(path,body){
  const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(10000)}:{cache:'no-store',signal:AbortSignal.timeout(10000)});
@@ -123,6 +125,7 @@ function executionButtons(){
  el('stable-settings').hidden=fast;
  el('vision-mode-setting').hidden=demo;
  el('plan-c-settings').hidden=demo;
+ el('observer-z-setting').hidden=demo;
  el('fast-settings').hidden=true;
  el('plan-d-panel').hidden=!planD;
  el('execute').textContent=demo?'启动 demoday':fast?'启动快模式':'启动稳模式';
@@ -166,8 +169,17 @@ try{
  const saved=sessionStorage.getItem('pickup-flow');
  if(['fast','demoday'].includes(saved))el('flow-'+saved).checked=true;
 }catch{}
+previousFlow=document.querySelector('input[name="pickup-flow"]:checked').value;
 el('flow-switch').onchange=()=>{
- try{sessionStorage.setItem('pickup-flow',el('flow-demoday').checked?'demoday':el('flow-fast').checked?'fast':'stable');}catch{}
+ const selected=document.querySelector('input[name="pickup-flow"]:checked').value;
+ if(selected==='demoday' && previousFlow!=='demoday'){
+  otherLiftTarget=el('lift-target-rad').value;
+  el('lift-target-rad').value=demodayLiftTargetRad;
+ }else if(selected!=='demoday' && previousFlow==='demoday' && otherLiftTarget!==null){
+  el('lift-target-rad').value=otherLiftTarget;
+ }
+ previousFlow=selected;
+ try{sessionStorage.setItem('pickup-flow',selected);}catch{}
  executionButtons();
 };
 el('fast-record').onclick=async()=>{
@@ -216,7 +228,9 @@ async function pollExecution(){
  try{
   execution=await request('/api/battery-task');
   if(!settingsLoaded&&execution.settings?.lift_target_rad!=null&&execution.settings?.observer_z_mm!=null){
-   el('lift-target-rad').value=execution.settings.lift_target_rad;el('observer-z-mm').value=execution.settings.observer_z_mm;el('vision-mode').value=execution.settings.vision_mode||'d405';
+   otherLiftTarget=execution.settings.lift_target_rad;
+   el('lift-target-rad').value=el('flow-demoday').checked && execution.status!=='running'?demodayLiftTargetRad:otherLiftTarget;
+   el('observer-z-mm').value=execution.settings.observer_z_mm;el('vision-mode').value=execution.settings.vision_mode||'d405';
    if(execution.settings.plan_c?.lift_target_rad!=null)el('plan-c-lift-target-rad').value=execution.settings.plan_c.lift_target_rad;
     showPlanC(execution.settings.plan_c);showRecognitionProfiles(execution.settings,execution.settings.recognition_profile?.id);settingsLoaded=true;
   }

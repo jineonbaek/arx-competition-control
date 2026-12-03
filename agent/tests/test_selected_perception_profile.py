@@ -84,6 +84,15 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
         self.assertEqual(result['reference_image_ids'],refs['reobserve'])
         self.assertEqual([im.size for im in self.judge.select.call_args.args[1]],[(212,296),(212,295)])
 
+    def test_demoday_references_never_fall_back_to_drone_reference(self):
+        from battery_task import DEFAULT_RECOGNITION_PROFILES
+        refs=DEFAULT_RECOGNITION_PROFILES['demoday']['reference_images']
+        self.target.load_reference=Mock(side_effect=AssertionError('Old drone reference used'))
+        for name,stage in [('demo-first','first'),('demo-next','reobserve')]:
+            result,_=self.segment(name,references=refs)
+            self.assertEqual(result['reference_image_ids'],refs[stage])
+            self.assertEqual([im.size for im in self.judge.select.call_args.args[1]],[(110,86),(111,89)])
+
     def test_task_profile_and_mode_are_forwarded_to_worker(self):
         from agent.grasp_pipeline import segment
         store=Mock();store.path=self.root

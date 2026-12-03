@@ -64,6 +64,14 @@ DEFAULT_RECOGNITION_PROFILES={
 
 }
 
+DEFAULT_RECOGNITION_PROFILES['demoday']={
+    **DEFAULT_RECOGNITION_PROFILES['battery'],
+    'id':'demoday','name':'demoday',
+    'reference_images':{
+        'first':['demoday-d435-first','demoday-d405-first'],
+        'reobserve':['demoday-d435-first','demoday-d405-first']},
+}
+
 
 class BatteryTask:
     def __init__(self, root, controller, workflow_factory, *, depth_control=None, plan_c_path=None,

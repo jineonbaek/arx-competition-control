@@ -62,7 +62,8 @@ def main():
         page.locator('#stable-settings').evaluate('(el) => el.open = true')
         assert page.locator('#stable-settings > summary').inner_text() == '参数设置'
         assert page.locator('#lift-target-rad').is_visible()
-        assert page.locator('#observer-z-mm').is_visible()
+        assert page.locator('#observer-z-setting').is_hidden()
+        assert page.locator('#lift-target-rad').input_value() == '5.52'
         assert page.locator('#vision-mode-setting').is_hidden()
         assert page.locator('#plan-c-settings').is_hidden()
         assert page.locator('.recognition-manager').is_visible()
@@ -78,7 +79,7 @@ def main():
         assert page.locator('.grasp-sidebar #execution-log').count() == 1
         page.screenshot(path=str(args.output / 'grasp-demoday-desktop.png'))
         page.reload()
-        page.wait_for_function("document.getElementById('lift-target-rad').value === '12.52'")
+        page.wait_for_function("document.getElementById('lift-target-rad').value === '5.52'")
         assert page.locator('#flow-demoday').is_checked()
         page.locator('#stable-settings').evaluate('(el) => el.open = true')
         # Hidden legacy controls cannot change the Demo Day plan or block its start.
@@ -91,12 +92,14 @@ def main():
         assert page.locator('#flow-switch').evaluate('(el) => el.disabled')
         assert sent[0]['action'] == 'start' and sent[0]['vision_mode'] == 'plan_f'
         assert sent[0]['recognition_profile'] == profile
-        assert sent[0]['lift_target_rad'] == 12.52 and sent[0]['observer_z_mm'] == 700.5
+        assert sent[0]['lift_target_rad'] == 5.52 and sent[0]['observer_z_mm'] == 700.5
         assert 'plan_c_lift_target_rad' not in sent[0]
         page.wait_for_function("document.getElementById('execution-log').textContent.includes('demo-fixture')")
         page.locator('#stop-task').click()
         page.wait_for_function("!document.getElementById('flow-switch').disabled")
         page.locator('#flow-stable').check()
+        assert page.locator('#lift-target-rad').input_value() == '12.52'
+        assert page.locator('#observer-z-mm').is_visible()
         assert page.locator('#vision-mode-setting').is_visible()
         assert page.locator('#plan-c-settings').is_visible()
         page.locator('#vision-mode').select_option('d435')

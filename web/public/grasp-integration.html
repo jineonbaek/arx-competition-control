@@ -14,7 +14,7 @@
 <details id="stable-settings"><summary>参数设置</summary>
 <div class="task-settings">
 <label>升降目标（rad）<input id="lift-target-rad" type="number" min="1" max="18" step="0.01" value="5.52"><small>达到向下取整值即成功，例如 6.6 → 6.0</small></label>
-<label>右臂预观察 Z（mm）<input id="observer-z-mm" type="number" min="0" max="1500" step="0.1" value="700.5"><small>Plan A使用；Plan F从当前避障预设位直接观察并忽略此值</small></label>
+<label id="observer-z-setting">右臂预观察 Z（mm）<input id="observer-z-mm" type="number" min="0" max="1500" step="0.1" value="700.5"><small>Plan A使用；Plan F从当前避障预设位直接观察并忽略此值</small></label>
 <label id="vision-mode-setting">稳模式方案<select id="vision-mode"><option value="d405" selected>D405 精定位（原方案）</option><option value="d435">D435 单帧 Plan B</option><option value="plan_f">Plan F · D405 粗定位＋精定位</option><option value="fixed">Plan C 纯定点夹取</option><option value="plan_d">Plan D 深度电池面识别（预览）</option></select><small>手动选择；Plan F在避障预设位首拍D405，不执行固定预观察Z移动</small></label>
 </div>
 <details class="recognition-manager" open><summary>识别提示词与 Qwen 任务管理</summary>
