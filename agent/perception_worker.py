@@ -72,6 +72,7 @@ def projected_box(frame,state):
 class Models:
     def __init__(self):
         self.vision=None;self.pose={};self.head_target=None
+        self.demoday_targets=set()
 
     def warmup(self,args):
         started=time.monotonic();output=Path(args['output']);output.mkdir(exist_ok=True,parents=True)
@@ -98,9 +99,12 @@ class Models:
         validate_frame(frame);camera=str(frame['camera_id']);image=Image.open(args['image']).convert('RGB')
         vision=FrameModels(self.vision)
         chosen=None;method='local_candidate';tracking_error=None
+        force_qwen=args.get('pickup_flow')=='demoday' and camera not in self.demoday_targets
+        # Preserve Plan F selection without Plan A's fixed D435 corner exclusion.
+        selection_camera=None if args.get('pickup_flow')=='demoday' else camera
         observation_stage='first' if self.head_target is None else 'reobserve'
         reference_ids=(args.get('reference_images') or {}).get(observation_stage,[])
-        if camera=='d405' and 'base_from_object' in self.pose:
+        if not force_qwen and camera=='d405' and 'base_from_object' in self.pose:
             try:
                 box=projected_box(frame,self.pose)
                 mask,score=vision.segment(shape_view(image),box=box)
@@ -116,8 +120,8 @@ class Models:
         candidates=[]
         if chosen is None:
             detected=vision.detect(shape_view(image),dino_prompt)
-            candidates,_=filter_fixed_gripper_candidates(detected,image.size,camera)
-            if not (camera=='d405' and args.get('vision_mode')=='plan_f' and self.head_target is None):
+            candidates,_=filter_fixed_gripper_candidates(detected,image.size,selection_camera)
+            if not force_qwen and not (camera=='d405' and args.get('vision_mode')=='plan_f' and self.head_target is None):
                 chosen=local_choice(candidates,frame,vision,image,
                     self.head_target if camera=='d405' else None)
         if chosen is None:
@@ -125,7 +129,7 @@ class Models:
             reference=[reference_image(identity) for identity in reference_ids] if reference_ids else load_reference()
             judge=QwenJudge(ROOT/'agent/.secrets/qwen.env')
             try:
-                report=run_frame(vision,judge,image,reference,qwen_task,output,camera=camera,
+                report=run_frame(vision,judge,image,reference,qwen_task,output,camera=selection_camera,
                                  review_mask=False,dino_prompt=dino_prompt)
             except AgentError as error:
                 if error.code not in ('model_protocol_error','model_http_error','model_unavailable'):raise
@@ -142,12 +146,13 @@ class Models:
                 selection=dict(status='selected',candidate_id=row['candidate_id'],reason=method),
                 review=dict(status='accepted',reason='Local mask, depth and target association'),
                 geometry=mask_geometry(mask),sam2_predicted_iou=score,candidates=candidates)
-        if report.get('status')=='perception_accepted' and (camera=='d435' or
+        if report.get('status')=='perception_accepted' and (force_qwen or camera=='d435' or
                 (camera=='d405' and args.get('vision_mode')=='plan_f' and self.head_target is None)):
             from .battery_observation import surface_location
             mask=np.asarray(Image.open(output/'mask.png'))>0
             try:
                 self.head_target=np.asarray(surface_location(frame,mask)['surface_base_mm'])
+                if force_qwen:self.demoday_targets.add(camera)
             except ValueError:
                 # Plan F keeps the existing depth rejection and retry in observe().
                 if camera=='d435':raise

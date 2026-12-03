@@ -107,7 +107,7 @@ class CompetitionTask:
         if action=='start' and 'mode' in data:expected.add('mode')
         if set(data) != expected or action not in ('start', 'stop', 'continue'):
             raise ValueError('Unknown competition action or fields')
-        if data.get('mode','stable') not in ('stable','fast'):
+        if data.get('mode','stable') not in ('stable','fast','demoday'):
             raise ValueError('Unknown competition mode')
         with self.lock:
             old = self.requests.get((client, request))
@@ -352,7 +352,8 @@ class CompetitionTask:
         pick = self.modules.get('pick')
         if (s['index']==0 and callable(getattr(pick,'preposition_lift',None))):
             self.controller.set_competition_navigation(s['competition_token'],True)
-            pick.preposition_lift(self.controller,s['competition_token'])
+            if s.get('mode')=='demoday':pick.preposition_lift(self.controller,s['competition_token'],mode='demoday')
+            else:pick.preposition_lift(self.controller,s['competition_token'])
             s['lift_prepositioned']=True
             self._save(s,'pickup_lift_requested','初始准备时预升至抓取高度，与左右臂准备并行')
         # The arm lease temporarily inherits the lift command, then preserves

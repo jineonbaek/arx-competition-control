@@ -76,6 +76,17 @@ test('navigation progress and handoff waits are displayed without adding motion 
   assert.match(p.node('navigation-state').textContent,/导航离线/);
 });
 
+test('Demo Day control starts the dedicated workflow without changing stable defaults',async()=>{
+  const p=page();
+  vm.runInContext(`connected=true;latest={competition:{command_epoch:42}}`,p.context);
+  p.node('competition-mode').value='demoday';
+  await vm.runInContext(`competitionAction('start')`,p.context);
+  assert.equal(p.sent[0].data.mode,'demoday');
+  p.node('competition-mode').value='stable';
+  await vm.runInContext(`competitionAction('start')`,p.context);
+  assert.equal(Object.hasOwn(p.sent[1].data,'mode'),false);
+});
+
 
 test('mode selector reflects persisted choice, disables during work, and only sends a mode change',async()=>{
   const p=page();

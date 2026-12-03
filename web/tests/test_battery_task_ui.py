@@ -10,6 +10,7 @@ class BatteryTaskUITests(unittest.TestCase):
     def test_start_requires_one_clear_area_confirmation_and_current_epoch(self):
         html=(PUBLIC/'grasp-integration.html').read_text(encoding='utf-8')
         script=(PUBLIC/'js/grasp-integration.js').read_text(encoding='utf-8')
+        script+=(PUBLIC/'js/grasp-task-view.js').read_text(encoding='utf-8')
         self.assertEqual(html.count('id="environment-clear"'),1)
         self.assertIn("expected_epoch:execution.command_epoch",script)
         self.assertIn("environment_clear:true",script)

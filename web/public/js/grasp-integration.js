@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/lift2-preview/three.module.js';
 import {OrbitControls} from '../vendor/lift2-preview/OrbitControls.js';
 import {frameFresh,cameraImagePath} from './camera-freshness.js';
+import {flowNames,renderExecutionLog,renderToolResults} from './grasp-task-view.js';
 const el=id=>document.getElementById(id);
 let execution=null,revision='',geometry=null,geometryKey='',settingsLoaded=false;
 let recognitionProfiles=[],referenceCatalog=[];
@@ -85,11 +86,11 @@ function saveRecognitionProfile(forceNew){
  if(forceNew||!identity?.startsWith('custom-'))identity='custom-'+requestId();
  manageRecognitionProfile('save_recognition_profile',recognitionProfileFromForm(identity));
 }
-const toolNames={observe_battery:'电池识别与深度定位',plan_coarse_alignment:'升降与预观察计划',execute_coarse_alignment:'升降与预观察执行',preview_battery_grasp:'FoundationPose 与点云',plan_battery_pick:'抓取路径规划',execute_battery_approach:'张开夹爪与接近',execute_pick:'插入与夹取',verify_hold:'夹持确认',stow_for_carry:'底盘后退 200 mm 并停车',return_to_carry:'返回运输姿态'};
+
 function show(data){
  const head=data.observations?.head||data.observations?.d435,wrist=data.observations?.d405,coarse=data.coarse_alignment,plan=data.pick_plan,g=data.geometry;
  el('run-label').textContent=data.run_id||'等待任务';
- el('status').textContent=data.run_id?'任务 '+data.run_id+' · '+(data.flow?.phase||'starting'):'从下方开始实机流程，工具结果会在这里依次出现。';
+ el('status').textContent=data.run_id?'任务 '+data.run_id+' · '+(flowNames[data.flow?.phase]||data.flow?.phase||'starting'):'从下方开始实机流程，工具结果会在这里依次出现。';
  const observation=o=>!o?'等待本轮工具输出':o.status==='localized'?'已定位：'+xyz(o.location.surface_base_mm):(o.message||o.status);
  image('head',head?.recognition?.overlay);image('recognition',wrist?.recognition?.overlay||data.recognition?.overlay);image('pose',data.pose?.overlay);
  el('head-status').textContent=observation(head);el('wrist-status').textContent=observation(wrist);
@@ -104,18 +105,16 @@ function show(data){
  if(plan?.wrist_pre_mm)rows.push(['预抓腕位',xyz(plan.wrist_pre_mm)],['夹持腕位',xyz(plan.wrist_end_mm)],['TCP 标定',plan.calibration_id||'未就绪']);
  el('metrics').replaceChildren(...rows.map(([name,value])=>{const box=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=name;dd.textContent=value;box.append(dt,dd);return box;}));
  el('blockers').textContent=plan?.calibration_id?'本轮已加载 TCP；抓取路径随新的视觉观测与纠偏更新。':g?'点云已生成，等待抓取计划和 TCP 检查。':'等待任务生成抓取预览';
- el('tool-results').replaceChildren(...(data.tool_results||[]).map(t=>{
-  const li=document.createElement('li'),details=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');
-  summary.textContent=(toolNames[t.name]||t.name)+' · '+(t.ok?'完成':t.error?.message||'等待执行回执');
-  pre.textContent=JSON.stringify(t.data||{},null,2);details.append(summary,pre);li.append(details);return li;
- }));
+ renderToolResults(el('tool-results'),data.tool_results);
 }
 let actionBusy=false;
 function executionButtons(){
  const running=execution?.status==='running';
  if(running){
    const activeFast=['fast','fast_plan_f'].includes(execution.settings?.pickup_flow);
-  if(activeFast || !el('flow-demoday').checked)el(activeFast?'flow-fast':'flow-stable').checked=true;
+  const activeDemo=execution.settings?.pickup_flow==='demoday';
+  if(activeDemo)el('flow-demoday').checked=true;
+  else if(activeFast || !el('flow-demoday').checked)el(activeFast?'flow-fast':'flow-stable').checked=true;
  }
  const fast=el('flow-fast').checked,demo=el('flow-demoday').checked;
  const mode=demo?'plan_f':el('vision-mode').value;
@@ -135,6 +134,7 @@ function executionButtons(){
   d435:'D435 单帧定位后夹取',fixed:'按预录关节位置夹取'};
  el('flow-summary').textContent=fast?
    '当前快模式复用 Plan F：准备升降 → D405 定位、精纠后夹取 → 后退 200 mm → 返回运输姿态。':
+  demo?'准备升降 → D435 首次识别 → D405 观察位 → Plan F 识别、精纠与夹取 → 后退 200 mm → 返回运输姿态。':
   planD?'Plan D 仅预览 D435 电池识别结果。':(paths[mode]||'按所选方案夹取')+' → 后退 200 mm → 返回运输姿态。';
  el('fast-reference').textContent=start?'地图出发点  X '+start.pose[0].toFixed(3)+' m  Y '+start.pose[1].toFixed(3)+' m  朝向 '+(start.pose[2]*180/Math.PI).toFixed(2)+'°':'尚未记录快流程出发点';
  el('fast-record').disabled=!execution?.available||actionBusy;
@@ -147,15 +147,7 @@ function executionButtons(){
  for(const id of ['recognition-profile','recognition-profile-name','dino-prompt','qwen-task','reference-first','reference-reobserve','save-recognition-profile','save-as-recognition-profile'])el(id).disabled=running;
  el('delete-recognition-profile').disabled=running||!el('recognition-profile').value.startsWith('custom-');
 }
-const executionNames={grasp_point2:'记录抓取起始姿态',grasp_pose_retry:'预观察点 3 重试',grasp_arrival:'到位误差记录',fast_dock:'快流程贴靠',fast_pregrasp:'快模式预抓取点',run_created:'建立任务',tool_result:'步骤结果',backend_request:'下发底层请求',execution_review:'路径检查',perception_recovery:'视觉重试',battery_flow:'流程结束',battery_recovery:'控制权处理'};
-function executionLog(){
- const list=el('execution-log'),logs=execution?.logs||[];
- if(!logs.length){list.replaceChildren(Object.assign(document.createElement('li'),{textContent:'等待任务启动。'}));return;}
- list.replaceChildren(...logs.map(row=>{
-  const data=row.data||{},error=data.error||{},detail=error.code?'['+error.code+'] '+error.message:data.name||data.operation||data.status||(row.event==='battery_recovery'?(data.released_control?'控制权已返还手动控制':'控制权未释放'):data.reason)||data.stage||'';
-  return Object.assign(document.createElement('li'),{textContent:new Date(row.time*1000).toLocaleTimeString('zh-CN')+' · '+(executionNames[row.event]||row.event)+(detail?' · '+detail:'')});
- }));list.scrollTop=list.scrollHeight;
-}
+function executionLog(){renderExecutionLog(el('execution-log'),execution);}
 el('environment-clear').onchange=executionButtons;
 el('vision-mode').onchange=executionButtons;
 el('recognition-profile').onchange=async()=>{
@@ -196,7 +188,7 @@ el('execute').onclick=async()=>{
  const fast=el('flow-fast').checked,demo=el('flow-demoday').checked;
  actionBusy=true;executionButtons();
  try{
-  const payload={action:fast?'start_fast':'start',request_id:requestId(),expected_epoch:execution.command_epoch,environment_clear:true};
+  const payload={action:demo?'start_demoday':fast?'start_fast':'start',request_id:requestId(),expected_epoch:execution.command_epoch,environment_clear:true};
   {
    const lift=el('lift-target-rad'),observer=el('observer-z-mm'),planCLift=el('plan-c-lift-target-rad');
    const mode=fast||demo?'plan_f':el('vision-mode').value;

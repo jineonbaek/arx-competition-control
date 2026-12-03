@@ -361,8 +361,9 @@ class BatteryTask:
         with self.lock:
             cached=self.requests.get((client,request))
             if cached is not None:return copy.deepcopy(cached)
-            if action in ('start','start_fast'):
+            if action in ('start','start_fast','start_demoday'):
                 if action=='start_fast':data=dict(data,vision_mode='plan_f')
+                if action=='start_demoday':data=dict(data,vision_mode='plan_f')
                 if (data.get('vision_mode',self.task_settings.get('vision_mode','d405'))=='plan_f'
                         and ('lift_target_rad' in data or 'observer_z_mm' in data)):
                     # Plan F has no observer-Z move; retain configuration, ignoring this unused input.
@@ -393,6 +394,7 @@ class BatteryTask:
                                 for key in ('pregrasp_joints_rad','grasp_joints_rad'))):
                     raise ValueError('Plan C 请先记录预夹取点和夹取点')
                 if action=='start_fast':values['pickup_flow']='fast_plan_f'
+                if action=='start_demoday':values['pickup_flow']='demoday'
                 result=self._start(client,data['expected_epoch'],data['environment_clear'],values)
             elif action=='record_fast_pregrasp':
                 if set(data)!={'action','request_id'}:
@@ -469,12 +471,14 @@ class BatteryTask:
             self.requests[(client,request)]=copy.deepcopy(result)
             return result
 
-    def start_owned(self, token, environment_clear, *, fast_pregrasp_at=None):
+    def start_owned(self, token, environment_clear, *, fast_pregrasp_at=None,demoday=False):
         """Competition-only entry; the parent retains ownership after this subtask."""
         with self.lock:
             if not self.controller.motion_valid(token):
                 raise Rejected('整场任务控制权无效')
             settings=copy.deepcopy(self.task_settings)
+            if demoday:
+                settings.update(vision_mode='plan_f',pickup_flow='demoday',**self._lift_settings(5.52))
             if fast_pregrasp_at is not None:
                 settings.update(vision_mode='plan_f',pickup_flow='competition_fast',
                                 fast_pregrasp_completed_at=fast_pregrasp_at)
@@ -496,7 +500,7 @@ class BatteryTask:
             if self.depth_control is not None:
                 cameras=self.depth_control.snapshot()['cameras']
                 mode=settings.get('vision_mode')
-                required_cameras=(() if mode=='fixed' else ('d435',) if mode=='d435'
+                required_cameras=(('d435','d405') if settings.get('pickup_flow')=='demoday' else () if mode=='fixed' else ('d435',) if mode=='d435'
                                   else ('d405',) if mode=='plan_f' else ('d435','d405'))
                 depth_previous={camera:cameras[camera]['requested'] for camera in required_cameras}
                 for camera in depth_previous:self.depth_control.request({'camera':camera,'enabled':True})

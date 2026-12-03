@@ -32,12 +32,12 @@ def main():
                 if data['action'] == 'cancel':
                     execution.update(status='cancelled', available=True, settings=settings)
                 else:
-                    assert data['action'] in ('start', 'start_fast'), data
+                    assert data['action'] in ('start', 'start_fast', 'start_demoday'), data
                     assert data['expected_epoch'] == 12 and data['environment_clear'] is True
                     execution.update(status='running', available=False,
                         run_id='demo-run', settings=dict(settings, **{
                             'vision_mode': data['vision_mode'],
-                            'pickup_flow': 'fast_plan_f' if data['action'] == 'start_fast' else None}),
+                            'pickup_flow': 'demoday' if data['action'] == 'start_demoday' else 'fast_plan_f' if data['action'] == 'start_fast' else None}),
                         logs=[dict(time=time.time(), event='backend_request', data=dict(operation='demo-fixture'))])
             return request.fulfill(json=copy.deepcopy(execution))
         if suffix == 'api/battery-task/result':
@@ -90,7 +90,7 @@ def main():
         page.wait_for_function("!document.getElementById('stop-task').disabled")
         assert page.locator('#flow-demoday').is_checked()
         assert page.locator('#flow-switch').evaluate('(el) => el.disabled')
-        assert sent[0]['action'] == 'start' and sent[0]['vision_mode'] == 'plan_f'
+        assert sent[0]['action'] == 'start_demoday' and sent[0]['vision_mode'] == 'plan_f'
         assert sent[0]['recognition_profile'] == profile
         assert sent[0]['lift_target_rad'] == 5.52 and sent[0]['observer_z_mm'] == 700.5
         assert 'plan_c_lift_target_rad' not in sent[0]

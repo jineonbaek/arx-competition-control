@@ -14,9 +14,9 @@ class GraspModule:
 
     def prewarm(self,cancelled):self.task.prewarm(cancelled)
     def discard_prewarm(self):self.task.discard_prewarm()
-    def preposition_lift(self,controller,token):
+    def preposition_lift(self,controller,token,*,mode='stable'):
         controller.submit_competition_lift(
-            {'type':'lift','target':self.task.task_settings['lift_target_rad']},token)
+            {'type':'lift','target':5.52 if mode=='demoday' else self.task.task_settings['lift_target_rad']},token)
     def stop_preposition_lift(self,controller,token):
         controller.set_competition_navigation(token,True)
         controller.submit_competition_lift({'type':'lift.stop'},token)
@@ -29,6 +29,7 @@ class GraspModule:
             if context['cancelled'].is_set(): return dict(status='stopped', reason='操作员停止')
             options=({'fast_pregrasp_at':context['pregrasp_completed_at']}
                      if context.get('competition_mode')=='fast' else {})
+            if context.get('competition_mode')=='demoday':options['demoday']=True
             self.task.start_owned(context['token'], context['environment_clear'],**options)
             self.runs[request] = self.task.active
         return dict(status='running')

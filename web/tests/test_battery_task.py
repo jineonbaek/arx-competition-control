@@ -144,13 +144,28 @@ class BatteryTaskTests(unittest.TestCase):
         self.assertIn('plan_c',result['settings'])
         self.gate.set();self.wait('needs_attention')
 
+    def test_demoday_start_reuses_lift_rule_and_enables_both_cameras(self):
+        self.task.task_settings={'vision_mode':'plan_f','lift_target_rad':12.52,
+            'lift_acceptance_rad':12.,'observer_z_mm':700.5}
+        self.task.depth_control=_Depth()
+        with patch.object(self.task,'_prepare_plan_f_lift') as prepare:
+            state=self.task.action('owner',dict(action='start_demoday',request_id='demo-start',
+                expected_epoch=0,environment_clear=True,lift_target_rad=5.52,observer_z_mm=700.5))
+            settings=self.created[0][0].state['battery_task_settings']
+            self.assertEqual(settings['pickup_flow'],'demoday')
+            self.assertEqual((settings['lift_target_rad'],settings['lift_acceptance_rad']),(5.52,5.))
+            self.assertEqual(self.task.depth_control.calls[:2],[{'camera':'d435','enabled':True},{'camera':'d405','enabled':True}])
+            self.assertEqual(self.task.task_settings['lift_target_rad'],12.52)
+            self.gate.set();self.wait('needs_attention')
+            prepare.assert_called_once()
+
     def test_recognition_profiles_preserve_builtins_and_persist_custom_selection(self):
         path=Path(self.temp.name)/'recognition-profiles.json'
         task=BatteryTask(Path(self.temp.name)/'profile-runs',self.controller,
                          self.task.workflow_factory,recognition_profiles_path=path)
         self.addCleanup(task.close)
         initial=task.snapshot('owner')['settings']
-        self.assertEqual([p['id'] for p in initial['recognition_profiles']],['handle','battery'])
+        self.assertEqual([p['id'] for p in initial['recognition_profiles']],['handle','battery','demoday'])
         profile={'id':'custom-test','name':'现场方案','dino_prompt':'custom dino',
                  'qwen_task':'custom qwen'}
         saved=task.action('owner',{'action':'save_recognition_profile','request_id':'save-profile',
@@ -163,7 +178,7 @@ class BatteryTaskTests(unittest.TestCase):
         view=reloaded.snapshot('owner')['settings']
         self.assertEqual(view['selected_recognition_profile_id'],'custom-test')
         self.assertEqual(view['recognition_profile'],profile)
-        self.assertEqual([p['id'] for p in view['recognition_profiles']],['handle','battery','custom-test'])
+        self.assertEqual([p['id'] for p in view['recognition_profiles']],['handle','battery','demoday','custom-test'])
 
     def test_plan_c_records_live_joint_feedback_and_persists_lift_with_existing_floor_rule(self):
         profile=Path(self.temp.name)/'plan-c.json'

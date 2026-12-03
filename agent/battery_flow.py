@@ -30,6 +30,7 @@ class BatteryFlow:
         if self.flow['clearance_mm']!=clearance_mm:raise ValueError('Cannot change a persisted flow')
         if self.flow.get('vision_mode','d405')!=vision_mode:raise ValueError('Cannot change a persisted vision mode')
         self.vision_mode=vision_mode
+        self.demoday=vision_mode=='plan_f' and self.store.state.get('battery_task_settings',{}).get('pickup_flow')=='demoday'
         self.recovery=recovery if vision_mode=="plan_f" else None
         self.store.save()
 
@@ -160,22 +161,29 @@ class BatteryFlow:
                 elif phase=='head':
                     if fast_requested(self.store) and not stopped_for_fast_pick(self.store):
                         raise AgentError('dock_incomplete','等待本轮底盘贴靠停车回执')
-                    camera='d405' if self.vision_mode=='plan_f' else 'd435'
+                    camera='d405' if self.vision_mode=='plan_f' and not self.demoday else 'd435'
+                    if self.demoday:self.store.event('demoday_observer',dict(name='D435 首次采集与强制 Qwen 目标识别'))
                     data=(self._visual_call('observe_battery',{'camera':camera},'localized')
                           if self.recovery is not None else self._call('observe_battery',{'camera':camera}))
                     if data is None:continue
                     if data.get('status')!='localized':return self._finish('needs_attention',data.get('status','head_failed'))
                     self.flow['head']=data['observation_id']
                     self.store.state['mission']['target']=dict(target_id=data['observation_id'],camera=camera,observation_id=data['observation_id'])
-                    if self.vision_mode=='plan_f':
+                    if self.vision_mode=='plan_f' and not self.demoday:
                         self.flow['wrist']=data['observation_id']
                         self.store.state['mission']['stage']='COARSE_ALIGNED'
                         self.store.save();self._next('preview')
                     else:self._next('preview' if self.vision_mode=='d435' else 'coarse_plan')
                 elif phase=='coarse_plan':
-                    self._call('plan_coarse_alignment',{'observation_id':self.flow['head']});self._next('coarse_execute')
-                elif phase in ('coarse_execute','approach_execute','insert'):
-                    operation={'coarse_execute':'execute_coarse_alignment','approach_execute':'execute_battery_approach','insert':'execute_pick'}[phase]
+                    if self.demoday:
+                        self.store.event('demoday_observer',dict(name='D435 已定位，按 Plan F 规划 D405 观察位'))
+                        data=self._visual_call('plan_coarse_alignment',{'observation_id':self.flow['head']},None)
+                        if data is None:continue
+                        self._next('observer_execute')
+                    else:
+                        self._call('plan_coarse_alignment',{'observation_id':self.flow['head']});self._next('coarse_execute')
+                elif phase in ('coarse_execute','observer_execute','approach_execute','insert'):
+                    operation={'coarse_execute':'execute_coarse_alignment','observer_execute':'execute_battery_approach','approach_execute':'execute_battery_approach','insert':'execute_pick'}[phase]
                     # After restart, resolve the existing request before any new review or action.
                     if not self.store.state.get('pending') and not self.flow.get('command'):
                         try:self._review(operation)
@@ -184,6 +192,7 @@ class BatteryFlow:
                             if self.recovery is None or isinstance(error,AgentError) and error.code in NON_RECOVERABLE:raise
                             self.flow['recovery_reason']=str(error)[:300];self._next('recover_pose');continue
                     plan=self.store.state['mission'].get('plan') or {}
+                    if phase=='observer_execute':self.store.event('demoday_observer',dict(name='按 Plan F 接近执行器移动到 D405 观察位'))
                     try:
                         receipt=self._call(operation,{'plan_id':plan.get('plan_id',self.flow.get('plan_id'))})
                     except AgentError as error:
@@ -195,7 +204,14 @@ class BatteryFlow:
                         if error.code=='feedback_replan_required':
                             self.recovery.record_approach(self.store.state.pop('feedback_restart',{}))
                         self.flow['recovery_reason']=str(error)[:300];self._next('recover_pose');continue
-                    if self.recovery is not None and phase=='approach_execute':self.recovery.record_approach(receipt)
+                    if self.recovery is not None and phase in ('approach_execute','observer_execute'):self.recovery.record_approach(receipt)
+                    if phase=='observer_execute':
+                        mission=self.store.state['mission']
+                        mission.pop('approach_plan',None)
+                        mission.update(stage='COARSE_ALIGNED',plan=None)
+                        self.store.event('demoday_observer',dict(name='D405 观察位到位，接回 Plan F 新观测与抓取'))
+                        self._next('wrist')
+                        continue
                     self._next('verify_hold' if phase=='insert' else
                                'fixed_pick_plan' if self.vision_mode=='fixed' else
                                'pick_plan' if self.vision_mode=='d435' and phase=='coarse_execute' else 'wrist')
@@ -226,6 +242,9 @@ class BatteryFlow:
                     data=self._visual_call('observe_battery',{'camera':'d405'},'localized')
                     if data is None:continue
                     if self.vision_mode=='plan_f':
+                        if self.demoday and 'wrist' not in self.flow:
+                            self.flow['head']=data['observation_id']
+                            self.store.state['mission']['target']=dict(target_id=data['observation_id'],camera='d405',observation_id=data['observation_id'])
                         self.flow.setdefault('head',data['observation_id'])
                         self.store.state['mission'].setdefault('target',dict(target_id=data['observation_id'],
                             camera='d405',observation_id=data['observation_id']))

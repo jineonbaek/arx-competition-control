@@ -36,7 +36,7 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
         self.worker.vision.detect.return_value=[self.row]
         self.worker.vision.segment.return_value=(self.mask,.95)
 
-    def segment(self,name,chosen=None,location=None,mode='plan_f',depth_error=None,references=None):
+    def segment(self,name,chosen=None,location=None,mode='plan_f',depth_error=None,references=None,pickup_flow=None):
         with patch.dict(sys.modules,{'target':self.target,'pipeline':self.pipeline,'models':self.model_module}), \
                 patch('agent.perception_worker.validate_frame'), \
                 patch('agent.perception_worker.local_choice',return_value=chosen) as local, \
@@ -45,6 +45,7 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
             result=self.worker.segment({'frame':str(self.root/'frame.npz'),'image':str(self.root/'rgb.png'),
                 'output':str(self.root/name),'vision_mode':mode,'dino_prompt':'selected battery',
                 'qwen_task':'selected battery task','recognition_profile_id':'battery',
+                'pickup_flow':pickup_flow,
                 'reference_images':references or {}})
         return result,local
 
@@ -110,6 +111,18 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
         self.assertEqual(arguments['dino_prompt'],'selected battery')
         self.assertEqual(arguments['qwen_task'],'selected battery task')
         self.assertEqual(arguments['reference_images'],{'first':['d405-03'],'reobserve':['d405-04']})
+
+    def test_demoday_forces_qwen_on_d435_and_first_d405_then_reuses_local_tracking(self):
+        self.row['bbox_xyxy']=[0,45,12,59]
+        for camera in ['d435','d405']:
+            np.savez(self.root/'frame.npz',camera_id=camera)
+            result,local=self.segment('demo-'+camera,chosen=(self.row,self.mask,.95),pickup_flow='demoday')
+            self.assertEqual(result['path'],'qwen_fallback')
+            local.assert_not_called()
+        calls=self.judge.select.call_count
+        result,local=self.segment('demo-next',chosen=(self.row,self.mask,.95),pickup_flow='demoday')
+        self.assertEqual(result['path'],'local_candidate')
+        self.assertEqual(self.judge.select.call_count,calls)
 
 
 if __name__=='__main__':unittest.main()

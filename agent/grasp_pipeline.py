@@ -56,6 +56,7 @@ def segment(store,ident,output,cancelled):
     if session is not None:
         arguments=dict(frame=str(frame_path(store,ident)),image=str(image),output=str(output))
         arguments['vision_mode']=store.state.get('battery_task_settings',{}).get('vision_mode','d405')
+        arguments['pickup_flow']=store.state.get('battery_task_settings',{}).get('pickup_flow')
         profile=store.state.get('battery_task_settings',{}).get('recognition_profile')
         if profile:
             arguments.update(dino_prompt=profile['dino_prompt'],qwen_task=profile['qwen_task'],

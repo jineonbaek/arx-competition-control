@@ -74,6 +74,23 @@ class FlowTests(unittest.TestCase):
             'verify_hold','stow_for_carry','return_to_carry'])
         self.assertEqual(self.store.state['mission']['target']['camera'],'d435')
         self.assertNotIn('execute_battery_approach',self.tools.calls)
+
+    def test_demoday_adds_d435_observer_move_then_rejoins_plan_f(self):
+        self.store.state['battery_task_settings']={'pickup_flow':'demoday'}
+        cameras=[];base=self.tools.execute
+        def execute(name,args,ident):
+            if name=='observe_battery':cameras.append(args['camera'])
+            return base(name,args,ident)
+        self.tools.execute=execute
+        out=self.flow(vision_mode='plan_f').run()
+        self.assertEqual(out['status'],'completed',out)
+        self.assertEqual(cameras,['d435','d405','d405'])
+        self.assertEqual(self.tools.calls[:5],['observe_battery','plan_coarse_alignment',
+            'execute_battery_approach','observe_battery','preview_battery_grasp'])
+        self.assertNotIn('execute_coarse_alignment',self.tools.calls)
+        self.assertEqual(self.tools.calls.count('execute_battery_approach'),2)
+        self.assertEqual(self.store.state['mission']['stage'],'CARRY_READY')
+        self.assertNotEqual(self.store.state['battery_flow']['head'],'head')
     def test_plan_c_uses_taught_points_then_reuses_existing_hold_retreat_and_carry(self):
         self.tools.vision_mode='fixed'
         out=self.flow(vision_mode='fixed').run()
@@ -165,6 +182,13 @@ class FlowTests(unittest.TestCase):
         self.assertIn('motion_pose_stale_or_invalid',result['reason'])
         self.assertEqual(self.tools.cancelled_count,1)
         self.assertNotIn('execute_battery_approach',self.tools.calls)
+
+    def test_observer_failure_does_not_enter_d405_or_grasp(self):
+        self.store.state['battery_task_settings']={'pickup_flow':'demoday'}
+        self.tools.fail='execute_battery_approach'
+        out=self.flow(vision_mode='plan_f').run()
+        self.assertEqual(out['status'],'needs_attention')
+        self.assertEqual(self.tools.calls,['observe_battery','plan_coarse_alignment','execute_battery_approach'])
 
     def test_persisted_command_keeps_original_arguments_after_completion(self):
         flow=self.flow();flow.flow.update(phase='approach_execute',index=5,

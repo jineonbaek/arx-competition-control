@@ -315,6 +315,12 @@ class BatteryExecutionTools(WorkflowTools):
             state.pop('coarse_observer_plan',None);state.pop('observer_search_origin',None)
             mission.data.update(stage='HEAD_LOCALIZED',plan=None)
             self.store.save()
+            if state.get('battery_task_settings',{}).get('pickup_flow')=='demoday':
+                from .demoday_observer import plan
+                result=plan(self,a['observation_id'],call_id)
+                mission.data.update(stage='PICK_APPROACH_PLANNED',plan=copy.deepcopy(result))
+                self.store.save()
+                return result
         result=self._perception(name,a,call_id)
         if head and result.get('status')=='localized':
             mission.data['stage']='HEAD_LOCALIZED'

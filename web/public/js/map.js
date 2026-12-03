@@ -78,6 +78,7 @@ async function competitionAction(action) {
   const request_id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
   const data={action,request_id};
   if(action==='start' && taskKey==='competition' && el('competition-mode')?.value==='fast')data.mode='fast';
+  if(action==='start' && taskKey==='competition' && el('competition-mode')?.value==='demoday')data.mode='demoday';
   if(action!=='stop')Object.assign(data,{expected_epoch:(taskKey==='t2_test' ? directTask : latest?.[taskKey])?.command_epoch,
     environment_clear:el('environment-clear').checked});
   taskBusy=true;renderCompetition(latest?.[taskKey]);el('task-message').textContent='';
@@ -94,7 +95,9 @@ async function competitionAction(action) {
 for(const action of ['start','stop','continue'])el('competition-'+action).addEventListener('click',()=>competitionAction(action));
 function renderCompetitionMode(){
   const description=el('competition-mode-description');
-  if(description)description.textContent=el('competition-mode')?.value==='fast'
+  if(description)description.textContent=el('competition-mode')?.value==='demoday'
+    ?'demoday：先准备升降，再由 D435 首次识别并引导 D405 观察；之后复用 Plan F 抓取。'
+    :el('competition-mode')?.value==='fast'
     ?'启动时右臂到已保存的快模式预抓点；到点后 D405 识别并精纠。后退 200 mm 后交给运输，导航时同时降升降和返回运输姿态。'
     :'稳模式沿用原比赛流程。';
 }

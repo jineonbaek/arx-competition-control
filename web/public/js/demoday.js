@@ -1,4 +1,5 @@
 import {frameFresh,cameraImagePath} from './camera-freshness.js';
+import {flowNames,renderExecutionLog,renderToolResults} from './grasp-task-view.js';
 
 // Reuse the automatic-grasp page's image sources, freshness rules and polling.
 const el=id=>document.getElementById(id);
@@ -12,6 +13,7 @@ function show(data){
  el('head-status').textContent=observation(head);el('wrist-status').textContent=observation(wrist);
  el('coarse-status').textContent=coarse?'升降目标 '+coarse.lift.target_rad.toFixed(2)+' rad；预观察腕位 '+xyz(coarse.observer?.target_wrist_base_mm||[]):'等待粗对位计划';
  el('vision-status').textContent=data.run_id?'任务 '+data.run_id+' · '+(data.flow?.phase||'starting'):'等待任务输出';
+ renderToolResults(el('tool-results'),data.tool_results);
 }
 async function pollResults(){
  try{
@@ -31,4 +33,13 @@ async function pollCamera(key){
  }catch(e){image(key+'-live',null);el(key+'-live-status').textContent=e.message;}
  setTimeout(()=>pollCamera(key),500);
 }
-pollResults();pollCamera('d435');pollCamera('d405');
+async function pollExecution(){
+ try{
+  const r=await fetch('/api/battery-task',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+  const task=await r.json();if(!r.ok)throw Error(task.message||'请求失败');
+  el('grasp-phase').textContent='抓取：'+(flowNames[task.phase]||task.phase||task.status)+(task.reason?' · '+task.reason:'');
+  renderExecutionLog(el('execution-log'),task);
+ }catch(e){el('grasp-phase').textContent='抓取状态：'+e.message;}
+ setTimeout(pollExecution,1000);
+}
+pollResults();pollExecution();pollCamera('d435');pollCamera('d405');

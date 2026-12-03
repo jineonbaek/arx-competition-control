@@ -47,6 +47,7 @@
         <h2>任务总控</h2>
         <label for="competition-mode">比赛模式</label>
         <select id="competition-mode">
+          <option value="demoday" selected>demoday（D435 → D405）</option>
           <option value="stable">稳模式（原链路）</option>
           <option value="fast">快模式（预抓点直接精纠）</option>
         </select>
@@ -66,10 +67,12 @@
           <button id="competition-continue" type="button" disabled>检查并继续</button>
         </div>
         <strong id="task-state" role="status">等待反馈</strong>
-        <p id="phase">—</p><p id="mission"></p><p id="reason" role="status"></p>
+        <p id="phase">—</p><p id="grasp-phase" role="status">等待抓取任务</p><p id="mission"></p><p id="reason" role="status"></p>
         <p id="navigation-state"></p><p id="navigation-handoff"></p>
         <p id="task-message" role="alert"></p><p id="run"></p><ol id="stages"></ol>
         <p><a href="/grasp-integration.html">查看抓取视觉与执行详情</a></p>
+        <details open><summary>抓取计划与工具结果</summary><ol id="tool-results"></ol></details>
+        <details open><summary>实时执行日志</summary><ol id="execution-log"></ol></details>
         <details open><summary>任务与异常恢复记录</summary><ol id="task-logs"></ol></details>
       </section>
     </aside>

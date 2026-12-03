@@ -346,6 +346,15 @@ class CompetitionTests(unittest.TestCase):
 
 
 class RecoveryModelTests(unittest.TestCase):
+    def test_demoday_grasp_adapter_selects_dedicated_flow_and_prepositions_552(self):
+        battery=Mock();battery.lock=threading.RLock();battery.task_settings={'lift_target_rad':12.52}
+        grasp=GraspModule(battery);controller=Mock()
+        grasp.preposition_lift(controller,'lease',mode='demoday')
+        controller.submit_competition_lift.assert_called_once_with({'type':'lift','target':5.52},'lease')
+        grasp.start(dict(request_id='demo-pick',cancelled=threading.Event(),token='lease',
+                         environment_clear=True,competition_mode='demoday'))
+        battery.start_owned.assert_called_once_with('lease',True,demoday=True)
+
     def test_carry_is_same_run_receipt_only_and_never_sends_another_movement(self):
         import types
         battery=Mock();battery.lock=threading.RLock()

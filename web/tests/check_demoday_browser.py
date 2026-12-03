@@ -57,6 +57,9 @@ def main():
                     recognition=dict(overlay='/fixture/d435.png')),
                     d405=dict(status='localized', location=dict(surface_base_mm=[4, 5, 6]),
                     recognition=dict(overlay='/fixture/d405.png')))))
+        if suffix == 'api/battery-task':
+            return request.fulfill(json=dict(status='idle',phase='observer_execute',logs=[
+                dict(time=time.time(),event='demoday_observer',data=dict(name='D405 observation fixture'))]))
         if suffix in ('camera-live/d435.json', 'camera-live/d405.json'):
             return request.fulfill(headers={'Date': time.strftime('%a, %d %b %Y %H:%M:%S GMT', time.gmtime())},
                 json=dict(state='online', captured_at=time.time() - (30 if offline else 0)))
@@ -87,7 +90,9 @@ def main():
         assert page.locator('#head').get_attribute('src') == '/fixture/d435.png'
         assert page.locator('#recognition').get_attribute('src') == '/fixture/d405.png'
         assert page.locator('#empty').is_hidden()
-        assert page.locator('details').evaluate('(el) => el.open')
+        assert page.locator('details').evaluate_all('(items) => items.every(el => el.open)')
+        page.wait_for_function("document.getElementById('execution-log').textContent.includes('D405 observation fixture')")
+        assert 'D405' in page.locator('#grasp-phase').inner_text()
         page.locator('#competition-mode').select_option('fast')
         page.locator('#environment-clear').check()
         page.get_by_role('button', name='开始任务', exact=True).click()
