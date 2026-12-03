@@ -134,7 +134,7 @@ function executionButtons(){
   d435:'D435 单帧定位后夹取',fixed:'按预录关节位置夹取'};
  el('flow-summary').textContent=fast?
    '当前快模式复用 Plan F：准备升降 → D405 定位、精纠后夹取 → 后退 200 mm → 返回运输姿态。':
-  demo?'准备升降 → D435 首次识别 → D405 观察位 → Plan F 识别、精纠与夹取 → 后退 200 mm → 返回运输姿态。':
+  demo?'准备升降 → D435 首次识别 → D405 观察位与目标继承（本地定位失败时 Qwen 重新识别）→ Plan F 精纠与夹取 → 后退 200 mm → 返回运输姿态。':
   planD?'Plan D 仅预览 D435 电池识别结果。':(paths[mode]||'按所选方案夹取')+' → 后退 200 mm → 返回运输姿态。';
  el('fast-reference').textContent=start?'地图出发点  X '+start.pose[0].toFixed(3)+' m  Y '+start.pose[1].toFixed(3)+' m  朝向 '+(start.pose[2]*180/Math.PI).toFixed(2)+'°':'尚未记录快流程出发点';
  el('fast-record').disabled=!execution?.available||actionBusy;

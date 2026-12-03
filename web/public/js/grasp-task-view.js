@@ -9,7 +9,7 @@ export function renderExecutionLog(list,execution){
  }));list.scrollTop=list.scrollHeight;
 }
 
-export const flowNames={head:'首次电池识别',coarse_plan:'D435 粗定位与 D405 观察位规划',observer_execute:'按 Plan F 移动至 D405 观察位',wrist:'D405 重新识别',preview:'电池位姿与抓取几何',pick_plan:'抓取路径规划',approach_execute:'接近或精纠',insert:'插入并闭爪',verify_hold:'确认夹持',extract:'后退抽出',carry:'返回运输姿态',recover_pose:'点3恢复'};
+export const flowNames={head:'首次电池识别',coarse_plan:'D435 粗定位与 D405 观察位规划',observer_execute:'按 Plan F 移动至 D405 观察位',wrist:'D405 目标定位与跟踪',preview:'电池位姿与抓取几何',pick_plan:'抓取路径规划',approach_execute:'接近或精纠',insert:'插入并闭爪',verify_hold:'确认夹持',extract:'后退抽出',carry:'返回运输姿态',recover_pose:'点3恢复'};
 
 export function renderToolResults(list,results){
  list.replaceChildren(...(results||[]).map(t=>{

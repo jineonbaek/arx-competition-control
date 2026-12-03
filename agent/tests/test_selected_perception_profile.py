@@ -112,17 +112,60 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
         self.assertEqual(arguments['qwen_task'],'selected battery task')
         self.assertEqual(arguments['reference_images'],{'first':['d405-03'],'reobserve':['d405-04']})
 
-    def test_demoday_forces_qwen_on_d435_and_first_d405_then_reuses_local_tracking(self):
+    def test_demoday_hands_d435_target_to_first_d405_without_qwen(self):
         self.row['bbox_xyxy']=[0,45,12,59]
-        for camera in ['d435','d405']:
-            np.savez(self.root/'frame.npz',camera_id=camera)
-            result,local=self.segment('demo-'+camera,chosen=(self.row,self.mask,.95),pickup_flow='demoday')
-            self.assertEqual(result['path'],'qwen_fallback')
-            local.assert_not_called()
-        calls=self.judge.select.call_count
-        result,local=self.segment('demo-next',chosen=(self.row,self.mask,.95),pickup_flow='demoday')
+        np.savez(self.root/'frame.npz',camera_id='d435')
+        result,local=self.segment('demo-d435',chosen=(self.row,self.mask,.95),pickup_flow='demoday')
+        self.assertEqual(result['path'],'qwen_fallback')
+        local.assert_not_called();self.judge.select.assert_called_once()
+        np.savez(self.root/'frame.npz',camera_id='d405')
+        result,local=self.segment('demo-d405',chosen=(self.row,self.mask,.95),pickup_flow='demoday',
+            location={'surface_base_mm':[110.,25.,510.]})
         self.assertEqual(result['path'],'local_candidate')
-        self.assertEqual(self.judge.select.call_count,calls)
+        np.testing.assert_array_equal(local.call_args.args[4],[100.,20.,500.])
+        np.testing.assert_array_equal(self.worker.head_target,[110.,25.,510.])
+        self.judge.select.assert_called_once()
+        result,local=self.segment('demo-next',chosen=(self.row,self.mask,.95),pickup_flow='demoday',
+            location={'surface_base_mm':[700.,0.,500.]})
+        self.assertEqual(result['path'],'local_candidate')
+        np.testing.assert_array_equal(local.call_args.args[4],[110.,25.,510.])
+        np.testing.assert_array_equal(self.worker.head_target,[110.,25.,510.])
+        self.judge.select.assert_called_once()
+
+    def test_demoday_first_d405_without_inherited_target_still_uses_qwen(self):
+        result,local=self.segment('demo-missing-target',chosen=(self.row,self.mask,.95),pickup_flow='demoday')
+        local.assert_not_called();self.judge.select.assert_called_once()
+        self.assertEqual(result['path'],'qwen_fallback')
+        np.testing.assert_array_equal(self.worker.head_target,[100.,20.,500.])
+
+    def test_demoday_failed_handoff_reidentifies_once_then_returns_to_local(self):
+        self.worker.head_target=np.array([100.,20.,500.])
+        result,local=self.segment('demo-reidentify',pickup_flow='demoday')
+        np.testing.assert_array_equal(local.call_args.args[4],[100.,20.,500.])
+        self.assertEqual(result['path'],'qwen_fallback')
+        self.judge.select.assert_called_once();self.judge.review.assert_not_called()
+        result,_=self.segment('demo-reidentified',chosen=(self.row,self.mask,.95),pickup_flow='demoday')
+        self.assertEqual(result['path'],'local_candidate')
+        self.judge.select.assert_called_once()
+
+    def test_demoday_tracking_loss_uses_local_association_before_qwen(self):
+        self.worker.head_target=np.array([100.,20.,500.])
+        self.worker.demoday_targets.update(['d435','d405'])
+        self.worker.pose={'base_from_object':np.eye(4)}
+        with patch('agent.perception_worker.projected_box',side_effect=ValueError('Target left tracked region')):
+            result,_=self.segment('demo-local-recovery',chosen=(self.row,self.mask,.95),pickup_flow='demoday')
+            self.assertEqual(result['path'],'local_candidate')
+            self.judge.select.assert_not_called()
+            result,_=self.segment('demo-lost',pickup_flow='demoday')
+        self.assertEqual(result['path'],'qwen_fallback')
+        self.assertEqual(result['tracking_error'],'Target left tracked region')
+        self.judge.select.assert_called_once()
+        detections=self.worker.vision.detect.call_count
+        with patch('agent.perception_worker.projected_box',return_value=[8,8,32,32]):
+            result,local=self.segment('demo-tracked-again',pickup_flow='demoday')
+        self.assertEqual(result['path'],'pose_tracking')
+        local.assert_not_called();self.judge.select.assert_called_once()
+        self.assertEqual(self.worker.vision.detect.call_count,detections)
 
 
 if __name__=='__main__':unittest.main()

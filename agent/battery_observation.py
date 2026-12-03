@@ -55,6 +55,11 @@ def observe(registry,camera,call_id):
     output.mkdir(parents=True,exist_ok=True)
     with gpu_slot():
         recognition=segment(registry.store,ident,output,lambda:registry.store.cancelled)
+    if camera=='d405' and registry.store.state.get('battery_task_settings',{}).get('pickup_flow')=='demoday':
+        name={'local_candidate':'D405 继承已有目标，完成本地关联与分割',
+              'pose_tracking':'D405 继续跟踪已有电池目标',
+              'qwen_fallback':'D405 本地定位未确认，已调用 Qwen 重新识别'}.get(recognition.get('path'))
+        if name:registry.store.event('demoday_observer',dict(name=name,path=recognition['path'],status=recognition['status']))
     location=None
     status='recognition_rejected'
     if recognition.get('status')=='perception_accepted':

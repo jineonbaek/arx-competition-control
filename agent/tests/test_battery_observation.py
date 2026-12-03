@@ -111,6 +111,24 @@ class ObservationTests(unittest.TestCase):
         np.testing.assert_allclose(out['location']['surface_base_mm'],[300,-250,2500],atol=.01)
         self.assertEqual(self.store.state['battery_observations'][obs['observation_id']],out['result_file'])
 
+    def test_demoday_logs_local_handoff_tracking_and_qwen_reidentification(self):
+        from PIL import Image
+        self.store.state['battery_task_settings']={'pickup_flow':'demoday'}
+        buf=io.BytesIO();np.savez(buf,**frame())
+        obs=save_frame(self.store,buf.getvalue(),source='test',camera='d405')
+        for method in ('local_candidate','pose_tracking','qwen_fallback'):
+            with self.subTest(method=method):
+                def segment(store,ident,out,cancelled):
+                    Image.fromarray(np.full((20,30),255,np.uint8)).save(out/'mask.png')
+                    return {'status':'perception_accepted','path':method}
+                with patch('agent.battery_observation.capture',return_value=obs), \
+                        patch('agent.battery_observation.segment',segment),patch.object(self.store,'event') as event:
+                    result=observe(self.tools,'d405',method)
+                self.assertEqual(result['status'],'localized')
+                event.assert_called_once()
+                self.assertEqual(event.call_args.args[0],'demoday_observer')
+                self.assertEqual(event.call_args.args[1]['path'],method)
+
 class WorkflowGateTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)

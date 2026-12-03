@@ -209,7 +209,7 @@ class BatteryFlow:
                         mission=self.store.state['mission']
                         mission.pop('approach_plan',None)
                         mission.update(stage='COARSE_ALIGNED',plan=None)
-                        self.store.event('demoday_observer',dict(name='D405 观察位到位，接回 Plan F 新观测与抓取'))
+                        self.store.event('demoday_observer',dict(name='D405 观察位到位，优先继承 D435 目标；本地定位失败时 Qwen 重新识别'))
                         self._next('wrist')
                         continue
                     self._next('verify_hold' if phase=='insert' else

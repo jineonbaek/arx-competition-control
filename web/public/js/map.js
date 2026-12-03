@@ -96,7 +96,7 @@ for(const action of ['start','stop','continue'])el('competition-'+action).addEve
 function renderCompetitionMode(){
   const description=el('competition-mode-description');
   if(description)description.textContent=el('competition-mode')?.value==='demoday'
-    ?'demoday：先准备升降，再由 D435 首次识别并引导 D405 观察；之后复用 Plan F 抓取。'
+    ?'demoday：D435 首次识别并引导 D405 观察；D405 优先继承目标，本地定位失败时 Qwen 重新识别，之后复用 Plan F 抓取。'
     :el('competition-mode')?.value==='fast'
     ?'启动时右臂到已保存的快模式预抓点；到点后 D405 识别并精纠。后退 200 mm 后交给运输，导航时同时降升降和返回运输姿态。'
     :'稳模式沿用原比赛流程。';
