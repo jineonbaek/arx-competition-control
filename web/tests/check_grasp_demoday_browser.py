@@ -129,8 +129,8 @@ def main():
         cameras={camera:dict(id='demoday-'+camera,name=camera,dino_prompt='battery pack .',
                             qwen_task=camera+' task',reference_images={'first':[],'reobserve':[]})
                  for camera in ('d435','d405')}
-        demo=dict(id='demoday',name='demoday',dino_prompt=cameras['d435']['dino_prompt'],
-                  qwen_task=cameras['d435']['qwen_task'],camera_profiles=cameras)
+        demo=dict(id='demoday',name='demoday',dino_prompt='legacy dino',
+                  qwen_task='legacy task',camera_profiles=cameras)
         settings.update(recognition_profile=demo,recognition_profiles=[demo],selected_recognition_profile_id='demoday')
         page.set_viewport_size(dict(width=1920,height=1080));page.reload()
         page.wait_for_function("document.getElementById('qwen-task').value === 'd435 task'")
@@ -150,6 +150,11 @@ def main():
         page.reload()
         page.wait_for_function("document.getElementById('qwen-task').value === 'd435 edited'")
         page.locator('#stable-settings').evaluate('(el) => el.open = true')
+        page.locator('#flow-stable').check()
+        assert page.locator('#recognition-camera-setting').is_hidden()
+        assert page.locator('#qwen-task').input_value()=='legacy task'
+        page.locator('#flow-demoday').check()
+        assert page.locator('#qwen-task').input_value()=='d435 edited'
         page.locator('#environment-clear').check();page.locator('#execute').click()
         page.wait_for_function("!document.getElementById('stop-task').disabled")
         assert sent[-1]['recognition_profile']==saved

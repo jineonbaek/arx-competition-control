@@ -13,8 +13,9 @@ class ReferenceTests(unittest.TestCase):
     def test_demoday_uses_new_prompts_and_distinct_camera_tasks(self):
         original=DEFAULT_RECOGNITION_PROFILES['battery']
         demo=BatteryTask._recognition_profile(DEFAULT_RECOGNITION_PROFILES['demoday'])
-        self.assertEqual(demo['dino_prompt'],'battery pack . rectangular battery pack with a handle .')
+        for key in ('dino_prompt','qwen_task'):self.assertEqual(demo[key],original[key])
         cameras=demo['camera_profiles']
+        self.assertEqual(cameras['d435']['dino_prompt'],'battery pack . rectangular battery pack with a handle .')
         self.assertEqual(set(cameras),{'d435','d405'})
         self.assertEqual(cameras['d435']['dino_prompt'],cameras['d405']['dino_prompt'])
         self.assertNotEqual(cameras['d435']['qwen_task'],cameras['d405']['qwen_task'])
@@ -24,8 +25,8 @@ class ReferenceTests(unittest.TestCase):
             self.assertNotIn('无人机',p['qwen_task'])
             self.assertTrue(all(ids==['demoday-'+camera+'-first'] for ids in p['reference_images'].values()))
         self.assertIn('无人机',original['qwen_task'])
-        self.assertEqual(demo['reference_images'],{'first':['demoday-d435-first'],
-            'reobserve':['demoday-d405-first']})
+        expected=['demoday-d435-first','demoday-d405-first']
+        self.assertEqual(demo['reference_images'],{'first':expected,'reobserve':expected})
         self.assertEqual(original['reference_images']['first'],['d405-01','d405-03'])
 
     def test_camera_profiles_roundtrip_and_reject_invalid_or_nested_maps(self):

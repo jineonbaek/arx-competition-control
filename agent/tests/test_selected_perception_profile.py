@@ -88,9 +88,10 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
 
     def test_demoday_references_never_fall_back_to_drone_reference(self):
         from battery_task import DEFAULT_RECOGNITION_PROFILES
-        refs=DEFAULT_RECOGNITION_PROFILES['demoday']['reference_images']
+        profiles=DEFAULT_RECOGNITION_PROFILES['demoday']['camera_profiles']
         self.target.load_reference=Mock(side_effect=AssertionError('Old drone reference used'))
         for camera,stage,size in [('d435','first',(110,86)),('d405','reobserve',(111,89))]:
+            refs=profiles[camera]['reference_images']
             np.savez(self.root/'frame.npz',camera_id=camera)
             result,_=self.segment('demo-'+camera,references=refs,pickup_flow='demoday')
             self.assertEqual(result['reference_image_ids'],refs[stage])
@@ -184,6 +185,14 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
             self.assertEqual(arguments['dino_prompt'],chosen['dino_prompt'])
             self.assertEqual(arguments['qwen_task'],chosen['qwen_task'])
             self.assertEqual(arguments['reference_images'],chosen['reference_images'])
+        store.state['battery_task_settings'].pop('pickup_flow')
+        output=self.root/'legacy-forward';output.mkdir()
+        with patch('agent.grasp_pipeline.frame_path',return_value=self.root/'frame.npz'):
+            segment(store,'observation',output,lambda:False)
+        arguments=store.perception_session.call.call_args.args[1]
+        self.assertEqual(arguments['dino_prompt'],profile['dino_prompt'])
+        self.assertEqual(arguments['qwen_task'],profile['qwen_task'])
+        self.assertEqual(arguments['reference_images'],profile['reference_images'])
 
     def test_demoday_first_d405_without_inherited_target_still_uses_qwen(self):
         result,local=self.segment('demo-missing-target',chosen=(self.row,self.mask,.95),pickup_flow='demoday')

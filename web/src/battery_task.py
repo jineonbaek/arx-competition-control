@@ -94,12 +94,12 @@ DEMODAY_CAMERA_PROFILES={
         'reference_images':{'first':['demoday-d405-first'],'reobserve':['demoday-d405-first']}},
 }
 DEFAULT_RECOGNITION_PROFILES['demoday']={
-    **DEMODAY_CAMERA_PROFILES['d435'],
+    **DEFAULT_RECOGNITION_PROFILES['battery'],
     'id':'demoday','name':'demoday',
     'camera_profiles':DEMODAY_CAMERA_PROFILES,
     'reference_images':{
-        'first':['demoday-d435-first'],
-        'reobserve':['demoday-d405-first']},
+        'first':['demoday-d435-first','demoday-d405-first'],
+        'reobserve':['demoday-d435-first','demoday-d405-first']},
 }
 
 

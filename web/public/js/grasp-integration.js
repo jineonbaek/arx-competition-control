@@ -5,7 +5,7 @@ import {flowNames,renderExecutionLog,renderToolResults} from './grasp-task-view.
 const el=id=>document.getElementById(id);
 let execution=null,revision='',geometry=null,geometryKey='',settingsLoaded=false;
 let recognitionProfiles=[],referenceCatalog=[];
-let recognitionDraft=null,recognitionCamera='d435';
+let recognitionDraft=null,recognitionCamera='d435',recognitionCameraActive=false;
 const demodayLiftTargetRad=5.52;
 let previousFlow='stable',otherLiftTarget=null;
 const requestId=()=>crypto.randomUUID?.()||([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
@@ -46,9 +46,10 @@ function recognitionProfileFromForm(identity=el('recognition-profile').value){
  const refs={first:[...el('reference-first').selectedOptions].map(o=>o.value),reobserve:[...el('reference-reobserve').selectedOptions].map(o=>o.value)};
  const profile={id:identity,name:el('recognition-profile-name').value.trim(),dino_prompt:el('dino-prompt').value.trim(),qwen_task:el('qwen-task').value.trim(),...(refs.first.length||refs.reobserve.length?{reference_images:refs}:{})};
  if(!recognitionDraft?.camera_profiles)return profile;
+ if(!recognitionCameraActive)return {...profile,camera_profiles:structuredClone(recognitionDraft.camera_profiles)};
  const cameras=structuredClone(recognitionDraft.camera_profiles);
  cameras[recognitionCamera]={...cameras[recognitionCamera],dino_prompt:profile.dino_prompt,qwen_task:profile.qwen_task,reference_images:refs};
- return {...recognitionDraft,id:identity,name:profile.name,dino_prompt:cameras.d435.dino_prompt,qwen_task:cameras.d435.qwen_task,camera_profiles:cameras};
+ return {...recognitionDraft,id:identity,name:profile.name,camera_profiles:cameras};
 }
 function showReferences(refs={}){
  for(const stage of ['first','reobserve']){
@@ -67,10 +68,11 @@ for(const stage of ['first','reobserve'])el('reference-'+stage).onchange=()=>ref
 function showRecognitionProfile(profile){
  if(!profile)return;
  recognitionDraft=structuredClone(profile);
+ recognitionCameraActive=!!profile.camera_profiles&&el('flow-demoday').checked;
  el('recognition-profile').value=profile.id;el('recognition-profile-name').value=profile.name;
- el('recognition-camera-setting').hidden=!profile.camera_profiles;
+ el('recognition-camera-setting').hidden=!recognitionCameraActive;
  el('recognition-camera').value=recognitionCamera;
- showRecognitionFields(profile.camera_profiles?.[recognitionCamera]||profile);
+ showRecognitionFields(recognitionCameraActive?profile.camera_profiles[recognitionCamera]:profile);
  el('delete-recognition-profile').disabled=!profile.id.startsWith('custom-');
  el('recognition-profile-status').textContent='当前加载：'+profile.name;
 }
@@ -178,6 +180,7 @@ try{
 }catch{}
 previousFlow=document.querySelector('input[name="pickup-flow"]:checked').value;
 el('flow-switch').onchange=()=>{
+ const profile=recognitionDraft?recognitionProfileFromForm():null;
  const selected=document.querySelector('input[name="pickup-flow"]:checked').value;
  if(selected==='demoday' && previousFlow!=='demoday'){
   otherLiftTarget=el('lift-target-rad').value;
@@ -187,6 +190,7 @@ el('flow-switch').onchange=()=>{
  }
  previousFlow=selected;
  try{sessionStorage.setItem('pickup-flow',selected);}catch{}
+ if(profile)showRecognitionProfile(profile);
  executionButtons();
 };
 el('fast-record').onclick=async()=>{
