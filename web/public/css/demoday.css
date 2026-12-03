@@ -1,0 +1,13 @@
+main{max-width:none;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.15fr) minmax(280px,.95fr);gap:16px;padding:20px;align-items:start}
+main>*,aside{min-width:0}
+.camera-column h1{margin-bottom:20px}
+.camera-column h2{margin-top:20px}
+.camera-view{aspect-ratio:4/3;background:#e0e6eb;border-radius:8px;overflow:hidden}
+.camera-view img{width:100%;height:100%;object-fit:contain;display:block}
+.camera-view img[hidden]{display:none}
+.viewport{height:58vh;min-height:320px}
+.map-panel>section{padding:16px;margin-top:16px}
+#competition-mode{max-width:100%}
+#task-logs{max-height:280px}
+@media(max-width:1100px){main{grid-template-columns:repeat(2,minmax(0,1fr))}aside{display:flex}.viewport{height:48vh}}
+@media(max-width:600px){main{grid-template-columns:1fr;padding:12px}.viewport{height:48vh}header{gap:16px}header strong{font-size:16px}}

@@ -44,6 +44,15 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(self.request("GET", "/%2e%2e/config/control.json")[0], 404)
         self.assertEqual(self.adapter.calls, [])
 
+    def test_demoday_direct_entry_sets_session_without_dispatching_motion(self):
+        code, headers, body = self.request("GET", "/129demoday.html")
+        self.assertEqual(code, 200)
+        self.assertIn("SameSite=Strict", headers["Set-Cookie"])
+        self.assertIn(b"129demoday", body)
+        for path in ("/css/demoday.css", "/js/demoday.js"):
+            self.assertEqual(self.request("GET", path)[0], 200)
+        self.assertEqual(self.adapter.calls, [])
+
     def test_tcp_capture_endpoint_records_feedback_without_dispatching_motion(self):
         import numpy as np
         class DeterministicWristModel:

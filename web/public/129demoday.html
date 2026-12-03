@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ARX · 129demoday</title>
+  <link rel="stylesheet" href="css/map.css">
+  <link rel="stylesheet" href="css/demoday.css">
+  <script type="module" src="js/map.js"></script>
+  <script type="module" src="js/demoday.js"></script>
+</head>
+<body>
+  <header><strong>ARX / 129demoday</strong><a href="/">返回控制台</a></header>
+  <main>
+    <section class="camera-column" aria-label="D435 视频与识别">
+      <h1>D435</h1>
+      <h2>实时画面</h2>
+      <div class="camera-view"><img id="d435-live" alt="D435 实时彩色画面" hidden></div>
+      <p id="d435-live-status" role="status">正在连接相机…</p>
+      <h2>本轮识别结果</h2>
+      <div class="camera-view"><img id="head" alt="本轮 D435 电池识别与分割" hidden></div>
+      <p id="head-status">等待本轮工具输出</p>
+      <p id="coarse-status">等待粗对位计划</p>
+      <p id="vision-status" role="status">正在读取任务输出…</p>
+    </section>
+
+    <section class="camera-column" aria-label="D405 视频与识别">
+      <h1>D405</h1>
+      <h2>实时画面</h2>
+      <div class="camera-view"><img id="d405-live" alt="D405 实时彩色画面" hidden></div>
+      <p id="d405-live-status" role="status">正在连接相机…</p>
+      <h2>本轮识别结果</h2>
+      <div class="camera-view"><img id="recognition" alt="本轮 D405 电池识别与分割" hidden></div>
+      <p id="wrist-status">等待本轮工具输出</p>
+    </section>
+
+    <section class="map-panel">
+      <div class="toolbar"><h1>实时地图</h1><span id="connection" role="status">连接中</span></div>
+      <div class="viewport"><canvas id="map" aria-label="雷达地图、机器人位置和规划路径"></canvas><p id="empty">等待 /pb/map 地图数据</p></div>
+      <div class="legend"><span>深色 · 障碍</span><span>灰色 · 未知</span><span>蓝线 · 规划路径</span><span>橙色箭头 · 机器人</span></div>
+      <p id="map-info">地图坐标尚未就绪</p>
+      <p>地图使用导航坐标系；比赛场地图需完成现场配准后叠加。</p>
+<section><h2>定位</h2><strong id="pose-state">等待反馈</strong><p id="pose-value">—</p><p id="pose-age">—</p><p id="path-state">—</p></section>
+    </section>
+    <aside>
+      <section>
+        <h2>任务总控</h2>
+        <label for="competition-mode">比赛模式</label>
+        <select id="competition-mode">
+          <option value="stable">稳模式（原链路）</option>
+          <option value="fast">快模式（预抓点直接精纠）</option>
+        </select>
+        <p id="competition-mode-description">稳模式沿用原比赛流程。</p>
+        <label for="placement-mode">T2 入仓方式</label>
+        <select id="placement-mode" disabled>
+          <option value="lidar_special_point">底盘入仓（直接兜底）</option>
+          <option value="visual_seated">视觉入仓（旧版 D405）</option>
+        </select>
+        <p id="placement-mode-description" role="status">等待入仓模式反馈</p>
+        <p><a href="/t2-test.html">T2 单独实测</a></p>
+        <p id="target">无人机指定左上角电池 → 电池柜红框 A 口</p>
+        <label class="clearance"><input id="environment-clear" type="checkbox">已确认本轮作业区无人且无临时障碍</label>
+        <div class="task-actions">
+          <button id="competition-start" type="button" disabled>开始任务</button>
+          <button id="competition-stop" class="stop" type="button" disabled>停止任务</button>
+          <button id="competition-continue" type="button" disabled>检查并继续</button>
+        </div>
+        <strong id="task-state" role="status">等待反馈</strong>
+        <p id="phase">—</p><p id="mission"></p><p id="reason" role="status"></p>
+        <p id="navigation-state"></p><p id="navigation-handoff"></p>
+        <p id="task-message" role="alert"></p><p id="run"></p><ol id="stages"></ol>
+        <p><a href="/grasp-integration.html">查看抓取视觉与执行详情</a></p>
+        <details open><summary>任务与异常恢复记录</summary><ol id="task-logs"></ol></details>
+      </section>
+    </aside>
+  </main>
+</body>
+</html>
