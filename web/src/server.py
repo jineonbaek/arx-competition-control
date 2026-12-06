@@ -4,7 +4,7 @@ import argparse
 import base64
 import http.cookies
 import json
-from placement_policy import CHASSIS_FORWARD_SDK, CHASSIS_FORWARD_SECONDS, CHASSIS_COMPLETION_BASIS
+from placement_policy import CHASSIS_FORWARD_SDK, CHASSIS_FORWARD_SECONDS, CHASSIS_COMPLETION_BASIS, LIDAR_SPECIAL_POINT
 import mimetypes
 import os
 from pathlib import Path
@@ -71,7 +71,7 @@ def make_battery_task(controller,port,policy_path,depth_control=None):
                        recognition_profiles_path=WEB_ROOT/'config/battery-recognition-profiles.json')
 
 
-def make_handler(controller, arxgent=None, depth_control=None, vision=None, foundation=None, grasp_integration=None, battery_task=None, competition_task=None, placement_task=None, placement_preview=None, cabinet_preview=None, cabinet_rehearsal=None, cabinet_execution=None, visual_docking=None, fast_level=None, t2_preview=None, d435_overlay=None, placement_reference=None, placement_stages=None, t2_test_task=None, placement_modes=None, navigation=None):
+def make_handler(controller, arxgent=None, depth_control=None, vision=None, foundation=None, grasp_integration=None, battery_task=None, competition_task=None, placement_task=None, placement_preview=None, cabinet_preview=None, cabinet_rehearsal=None, cabinet_execution=None, visual_docking=None, fast_level=None, t2_preview=None, d435_overlay=None, placement_reference=None, placement_stages=None, t2_test_task=None, placement_modes=None, navigation=None, demoday_task=None):
     depth_control=depth_control or DepthControl()
     placement_preview=placement_preview or PlacementPreview(controller,depth_control)
     cabinet_preview=cabinet_preview or CabinetPreview(controller,depth_control)
@@ -143,10 +143,9 @@ def make_handler(controller, arxgent=None, depth_control=None, vision=None, foun
         except Exception as error:capture['d435']={'valid':False,'reason':str(error)}
         return capture,artifacts
     placement_reference=placement_reference or PlacementReferenceController(reference_root,capture_reference)
-    def competition_view_unlocked(view):
-        if placement_modes is not None:
+    def competition_view_unlocked(view, owner):
+        if placement_modes is not None and (demoday_task is None or owner is not demoday_task):
             view['placement_mode']=placement_modes.snapshot()
-        owner=t2_test_task if view.get('scope')=='t2_test' else competition_task
         module=owner.modules.get('place') if owner is not None else None
         module=getattr(module,'placement_module',module)
         if isinstance(module,NavigationPlacement):
@@ -197,13 +196,14 @@ def make_handler(controller, arxgent=None, depth_control=None, vision=None, foun
             for task in view.get('tasks',[]):
                 if task.get('id')=='place':task['label']='T2 历史数据预览（不执行放置）'
         return view
-    def competition_view(view):
-        if placement_modes is None:return competition_view_unlocked(view)
-        with placement_modes.lock:return competition_view_unlocked(view)
+    def competition_view(view, owner=None):
+        if owner is None:owner=t2_test_task if view.get('scope')=='t2_test' else competition_task
+        if placement_modes is None:return competition_view_unlocked(view,owner)
+        with placement_modes.lock:return competition_view_unlocked(view,owner)
     def task_action(task,client,data):
-        if placement_modes is None:return competition_view(task.action(client,data))
+        if placement_modes is None:return competition_view(task.action(client,data),task)
         with placement_modes.lock:
-            return competition_view(placement_modes.action(task,client,data))
+            return competition_view(placement_modes.action(task,client,data),task)
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -296,6 +296,10 @@ def make_handler(controller, arxgent=None, depth_control=None, vision=None, foun
                 if not self.client():return self.json(403, {'message':'请先打开地图与任务页'})
                 if competition_task is None:return self.json(503, {'message':'比赛总控未启用'})
                 return self.json(200, competition_view(competition_task.snapshot(self.client())))
+            if path == '/api/demoday-task':
+                if not self.client():return self.json(403, {'message':'请先打开 DemoDay 页面'})
+                if demoday_task is None:return self.json(503, {'message':'DemoDay 总控未启用'})
+                return self.json(200, competition_view(demoday_task.snapshot(self.client()),demoday_task))
             if path == "/api/battery-task/result":
                 if not self.client():return self.json(403,{"message":"请先打开控制台"})
                 if battery_task is None:return self.json(503,{"message":"自动抓取执行后端未启用"})
@@ -375,6 +379,7 @@ def make_handler(controller, arxgent=None, depth_control=None, vision=None, foun
                 data["task"] = {key: task.get(key) for key in ("status", "phase", "mission_stage", "reason", "run_id", "recovery_required")}
                 data['t2_test'] = competition_view(t2_test_task.snapshot(self.client())) if t2_test_task else None
                 data['competition'] = competition_view(competition_task.snapshot(self.client())) if competition_task else None
+                data['demoday'] = competition_view(demoday_task.snapshot(self.client()),demoday_task) if demoday_task else None
                 return self.json(200, data)
             if path == '/api/cabinet-rehearsal':
                 if not self.client():return self.json(403,{'message':'请先打开控制页'})
@@ -382,10 +387,14 @@ def make_handler(controller, arxgent=None, depth_control=None, vision=None, foun
             if path == "/api/state":
                 state=controller.snapshot()
                 if navigation is not None:state['terminal_forward']=navigation.terminal_forward_permit()
-                if competition_task is not None:
-                    with competition_task.lock:
-                        task=competition_task.active
-                        state['competition_mode']=task.get('mode','stable') if task and task['competition_token'] is not None else None
+                state['competition_mode']=None
+                for owner in (demoday_task,competition_task):
+                    if owner is None:continue
+                    with owner.lock:
+                        task=owner.active
+                        if task and task['competition_token'] is not None:
+                            state['competition_mode']=task.get('mode','stable')
+                            break
                 return self.json(200,state)
             if path == '/api/arxgent':
                 if not self.client():
@@ -444,7 +453,7 @@ def make_handler(controller, arxgent=None, depth_control=None, vision=None, foun
                     return self.json(202,plan_d_vision.refresh())
                 except ValueError as error:
                     return self.json(400,{'message':str(error)})
-            if path not in ('/api/placement-stages','/api/current-axis-push','/api/d405-placement-preview','/api/placement-debug','/api/placement-reference','/api/d435-overlay','/api/fast-level','/api/visual-docking','/api/cabinet-execution', '/api/cabinet-controller/probe', '/api/cabinet-rehearsal', '/api/cabinet-preview', '/api/placement-preview', '/api/placement-task', '/api/command', '/api/arxgent', '/api/grasp-integration', '/api/battery-task', '/api/competition-task', '/api/t2-test', '/api/camera/depth', '/api/handeye', '/api/handle-preview', '/api/grasp-scene', '/api/vision', '/api/foundationpose', '/api/tcp-calibration'):
+            if path not in ('/api/placement-stages','/api/current-axis-push','/api/d405-placement-preview','/api/placement-debug','/api/placement-reference','/api/d435-overlay','/api/fast-level','/api/visual-docking','/api/cabinet-execution', '/api/cabinet-controller/probe', '/api/cabinet-rehearsal', '/api/cabinet-preview', '/api/placement-preview', '/api/placement-task', '/api/command', '/api/arxgent', '/api/grasp-integration', '/api/battery-task', '/api/competition-task', '/api/demoday-task', '/api/t2-test', '/api/camera/depth', '/api/handeye', '/api/handle-preview', '/api/grasp-scene', '/api/vision', '/api/foundationpose', '/api/tcp-calibration'):
                 return self.json(404, {"ok": False, "message": "接口不存在"})
             expected = "http://" + self.headers.get("Host", "")
             if self.headers.get("Origin") != expected or not self.client():
@@ -495,6 +504,9 @@ def make_handler(controller, arxgent=None, depth_control=None, vision=None, foun
                 if path == '/api/competition-task':
                     if competition_task is None:return self.json(503, {'message':'比赛总控未启用'})
                     return self.json(202, task_action(competition_task,self.client(),strict_json(raw)))
+                if path == '/api/demoday-task':
+                    if demoday_task is None:return self.json(503, {'message':'DemoDay 总控未启用'})
+                    return self.json(202, task_action(demoday_task,self.client(),strict_json(raw)))
                 if path == '/api/battery-task':
                     if battery_task is None:return self.json(503,{"message":"自动抓取执行后端未启用"})
                     return self.json(202,battery_task.action(self.client(),strict_json(raw)))
@@ -586,10 +598,15 @@ def main():
     if battery_task:
         grasp=GraspModule(battery_task)
         modules.update(pick=grasp,carry=CarryReceiptModule(grasp))
-    taught_dock_path=Path.home()/'129-lab-demo-dock.json'
-    if not taught_dock_path.is_file():taught_dock_path=None
+    dock_path=Path.home()/'129-lab-demo-dock.json'
+    taught_dock_path=dock_path if dock_path.is_file() else None
     competition_task=CompetitionTask(controller, WEB_ROOT.parent/'agent/competition-runs',
         modules=modules,navigation=navigation,recovery=QwenRecovery(arxgent.config),taught_dock_path=taught_dock_path)
+    demoday_place=NavigationPlacement(controller,cabinet_preview,fast_level,navigation,WEB_ROOT.parent,
+                                     lidar_locked=True,placement_mode=LIDAR_SPECIAL_POINT)
+    demoday_task=CompetitionTask(controller,WEB_ROOT.parent/'agent/competition-runs',
+        modules=modules | {'place':demoday_place,'release_after_chassis':ChassisReleaseModule(demoday_place)},
+        navigation=navigation,recovery=competition_task.recovery,taught_dock_path=dock_path,fixed_mode='demoday')
     single=(NavigationPlacement(controller,cabinet_preview,fast_level,navigation,WEB_ROOT.parent,lidar_locked=True)
             if t2_placement.chassis_only else TimedT2Placement(CurrentPositionPlacement(controller,fast_level,WEB_ROOT.parent),navigation,WEB_ROOT.parent))
     t2_test_task=make_t2_navigation_task(controller,WEB_ROOT.parent/'agent/t2-test-runs',navigation,single,
@@ -599,7 +616,7 @@ def main():
     server = ThreadingHTTPServer((args.host, args.port), make_handler(controller, arxgent,
         depth_control=depth_control,vision=vision,foundation=foundation,grasp_integration=grasp_integration,
         battery_task=battery_task,competition_task=competition_task,t2_test_task=t2_test_task,placement_modes=placement_modes,navigation=navigation,placement_task=placement_task,placement_preview=placement_preview,cabinet_rehearsal=cabinet_rehearsal,cabinet_preview=cabinet_preview,cabinet_execution=cabinet_execution,visual_docking=visual_docking,fast_level=fast_level,
-        t2_preview=t2_placement if getattr(t2_placement,'preview_only',False) else None))
+        t2_preview=t2_placement if getattr(t2_placement,'preview_only',False) else None,demoday_task=demoday_task))
     server.daemon_threads = True
     server.stopping = threading.Event()
     adapter.start(controller)
@@ -630,6 +647,7 @@ def main():
         cabinet_rehearsal.close()
         if placement_task is not None:placement_task.close()
         t2_test_task.close()
+        demoday_task.close()
         competition_task.close()
         if getattr(t2_placement,'preview_only',False):t2_placement.close()
         foundation.close()

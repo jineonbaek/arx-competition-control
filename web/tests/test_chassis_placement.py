@@ -69,15 +69,17 @@ class ScheduleTests(unittest.TestCase):
         path.write_text(json.dumps(dict(version=1,map_id='lab',chassis_pose=[.2,0.,0.],
                                         arm_target_deg=[0]*6,lift_setpoint_rad=5.52)))
         fx.task.taught_dock_path=path
+        fx.task.fixed_mode='demoday'
         fx.task.navigation=SimpleNamespace(active=False,prepare=lambda ctx:None,snapshot=lambda:{},
             check=lambda:None,finish_forward=lambda ctx:self.fail('timed forward called'),
             stop=lambda ctx:dict(stopped=True))
         release=scheduler.Module(fx.trace,'release_after_chassis')
         release.on_start=lambda ctx:self.assertEqual(ctx['taught_dock']['lift_acceptance_rad'],5)
         fx.task.modules['release_after_chassis']=release
-        fx.task.action('browser',dict(action='start',mode='demoday',request_id='dock-test',
+        fx.task.action('browser',dict(action='start',request_id='dock-test',
             expected_epoch=fx.controller.command_epoch,environment_clear=True))
         view=fx.wait('completed')
+        self.assertEqual(view['mode'],'demoday')
         self.assertFalse(any(item['event']=='placement_lift_requested' for item in view['logs']))
         self.assertNotIn('finish_forward',[task['id'] for task in view['tasks']])
 

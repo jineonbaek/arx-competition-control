@@ -19,7 +19,7 @@ function renderCompetition(task) {
   const taskConnected=taskKey==='t2_test' ? directConnected : connected;
   el('task-state').textContent=statuses[task.status] || '比赛总控未启用';
   const demodayTarget=el('competition-mode')?.value==='demoday' && task.demoday_dock_target;
-  if(task.target)el('target').textContent=demodayTarget || task.target;
+  if(task.target && el('target'))el('target').textContent=demodayTarget || task.target;
   const selector=el('placement-mode'), mode=task.placement_mode;
   if(selector){
     if(mode)selector.value=mode.selected;
@@ -41,7 +41,8 @@ function renderCompetition(task) {
     if(Number.isFinite(p.d405_live?.remaining_mm))lines.push('D405 估计剩余 '+p.d405_live.remaining_mm.toFixed(1)+' mm');
     if(p.reason || p.d405_reason || p.d405_live?.reason)lines.push(p.reason || p.d405_reason || p.d405_live.reason);
   }
-  el('reason').textContent=[task.reason || demodayTarget || task.placement_readiness?.reason,...lines].filter(Boolean).join(' · ');
+  const readiness=taskKey==='demoday' ? '' : demodayTarget || task.placement_readiness?.reason;
+  el('reason').textContent=[task.reason || readiness,...lines].filter(Boolean).join(' · ');
   const nav=task.navigation, handoff=nav?.handoff;
   el('navigation-state').textContent=nav?`导航：${nav.route?.available?nav.route.status || '等待路线':nav.error || '导航执行端未就绪'}${nav.route?.drive_status?' · '+nav.route.drive_status:''}`:'';
   el('navigation-handoff').textContent=nav?`交接：${handoff?.task?handoff.task.point_id+' · '+handoff.task.status:nav.registered?'等待到点通知':'比赛开始时登记'}${handoff?.navigation_check?.reason?' · '+handoff.navigation_check.reason:''}`:'';

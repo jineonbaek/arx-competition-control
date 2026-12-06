@@ -20,21 +20,27 @@ class NavigationPlacement:
     recoveries = {}
     preview_only = False
 
-    def __init__(self, controller, cabinet, placement, navigation, root, *, clock=time.time,lidar_locked=False):
+    def __init__(self, controller, cabinet, placement, navigation, root, *, clock=time.time,lidar_locked=False,
+                 placement_mode=None):
         self.ctrl, self.cabinet, self.placement, self.navigation = controller, cabinet, placement, navigation
         self.lidar_locked=lidar_locked
+        self.fixed_placement_mode=placement_mode
         self.root=Path(root);self.clock=clock;self.lock=threading.RLock();self.runs={};self.visits=set()
 
     @property
     def reference_root(self):return self.root/'web/hardware/runtime/placement-references'
 
     @property
+    def placement_mode(self):
+        return self.fixed_placement_mode or getattr(self.placement,'placement_mode',None)
+
+    @property
     def distance_only(self):
-        return self.lidar_locked and getattr(self.placement,'placement_mode',None)==LIDAR_FIXED_STROKE
+        return self.lidar_locked and self.placement_mode==LIDAR_FIXED_STROKE
 
     @property
     def chassis_only(self):
-        return self.lidar_locked and getattr(self.placement,'placement_mode',None)==LIDAR_SPECIAL_POINT
+        return self.lidar_locked and self.placement_mode==LIDAR_SPECIAL_POINT
 
     def readiness(self):
         try:
@@ -213,6 +219,7 @@ class NavigationPlacement:
             if self.chassis_only:
                 if dock:
                     receipt['taught_dock']=dock
+                    receipt['placement_mode']=LIDAR_SPECIAL_POINT
                 else:
                     from chassis_placement import special_target
                     run['special_target']=special_target(self.navigation.prepared_definition)

@@ -9,6 +9,7 @@ from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 
 import server
+from chassis_placement import ChassisReleaseModule
 from competition_task import CompetitionTask
 from t2_test_task import T2TestTask
 from fast_visual_level import FastVisualLevel
@@ -39,14 +40,33 @@ class PlacementModeSwitchTests(unittest.TestCase):
         self.nav = SimpleNamespace()
         self.switch = server.PlacementModeSwitch(self.ctrl, None, self.fast, self.nav,
                                                 self.root, self.task, self.single)
+        demo_place=NavigationPlacement(self.ctrl,None,self.fast,self.nav,self.root,lidar_locked=True,
+                                       placement_mode='lidar_special_point')
+        self.demo=CompetitionTask(self.ctrl,self.root/'demoday',fixed_mode='demoday',
+            taught_dock_path=self.root/'dock.json',modules={'place':demo_place,'release_after_chassis':ChassisReleaseModule(demo_place)})
         self.http = ThreadingHTTPServer(('127.0.0.1', 0), server.make_handler(
             self.ctrl, fast_level=self.fast, competition_task=self.task,
-            t2_test_task=self.single, placement_modes=self.switch))
+            t2_test_task=self.single, placement_modes=self.switch, demoday_task=self.demo))
         self.http.daemon_threads=True; self.http.stopping=threading.Event()
         worker=threading.Thread(target=self.http.serve_forever,daemon=True); worker.start()
         self.addCleanup(worker.join); self.addCleanup(self.http.server_close)
         self.addCleanup(self.http.shutdown); self.addCleanup(self.http.stopping.set)
         self.headers=self.session(self.http)
+
+    def test_demoday_stays_fixed_after_the_other_page_switches_to_visual(self):
+        self.assertEqual(self.choose('visual_seated')[0],202)
+        code,_,body=self.request(self.http,'GET','/api/demoday-task',headers=self.headers)
+        self.assertEqual(code,200,body)
+        view=json.loads(body)
+        self.assertEqual(view['mode'],'demoday')
+        self.assertEqual(view['placement_backend'],'taught_dock_chassis')
+        self.assertEqual(view['insertion_policy']['terminal_forward_s'],0.)
+        self.assertNotIn('placement_mode',view)
+        for data in (dict(action='set_placement_mode',mode='visual_seated',request_id='demo-change'),
+                     dict(action='start',mode='fast',expected_epoch=self.ctrl.command_epoch,
+                          environment_clear=True,request_id='demo-fast')):
+            self.assertEqual(self.request(self.http,'POST','/api/demoday-task',json.dumps(data),self.headers)[0],400)
+        self.assertEqual(self.adapter.calls,[])
 
     def choose(self, mode, headers=None):
         return self.request(self.http, 'POST', '/api/competition-task', json.dumps(dict(

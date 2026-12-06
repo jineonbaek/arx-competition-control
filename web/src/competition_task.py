@@ -31,12 +31,14 @@ class Interrupted(Exception):
 class CompetitionTask:
     stages = STAGES
     taught_dock_single_test = False
-    def __init__(self, controller, root, *, modules=None, recovery=None, navigation=None, taught_dock_path=None):
+    def __init__(self, controller, root, *, modules=None, recovery=None, navigation=None, taught_dock_path=None,
+                 fixed_mode=None):
         self.controller, self.root = controller, Path(root)
         self.modules = dict(modules or {})
         self.recovery = recovery
         self.navigation = navigation
         self.taught_dock_path = taught_dock_path
+        self.fixed_mode = fixed_mode
         self.lock = threading.RLock()
         self.active = None
         self.requests = {}
@@ -62,7 +64,7 @@ class CompetitionTask:
             robot = self.controller.snapshot()
             manual_available = not robot['motion_reserved'] and not robot['chassis_active'] and not robot['competition_reserved']
             view = dict(status=s['status'] if s else 'idle',
-                mode=s.get('mode','stable') if s else 'stable',
+                mode=s.get('mode','stable') if s else self.fixed_mode or 'stable',
                 run_id=s['run_id'] if s else None,
                 phase=('finish_forward' if s and (s['records'].get('finish_forward') or {}).get('status')=='running' else self.stages[s['index']][0] if s and s['index'] < len(self.stages) else 'idle'),
                 reason=s['reason'] if s else '',
@@ -110,7 +112,7 @@ class CompetitionTask:
         expected = {'action', 'request_id'}
         if action in ('start', 'continue'):
             expected |= {'expected_epoch', 'environment_clear'}
-        if action=='start' and 'mode' in data:expected.add('mode')
+        if action=='start' and 'mode' in data and self.fixed_mode is None:expected.add('mode')
         if set(data) != expected or action not in ('start', 'stop', 'continue'):
             raise ValueError('Unknown competition action or fields')
         if data.get('mode','stable') not in ('stable','fast','demoday'):
@@ -146,7 +148,7 @@ class CompetitionTask:
                     directory = self.root / run_id
                     directory.mkdir(parents=True, mode=0o700)
                     s = dict(run_id=run_id, directory=directory, index=0, records={}, logs=[],
-                        mode=data.get('mode','stable'),
+                        mode=self.fixed_mode or data.get('mode','stable'),
                         current=None, halt_lock=threading.Lock(), token=None, competition_token=None,
                         worker=threading.Thread(), reason='', status='idle', lift_prepositioned=False)
                 lease = self.controller.reserve_competition(data['expected_epoch'])

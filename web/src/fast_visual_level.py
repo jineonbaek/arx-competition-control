@@ -1149,9 +1149,10 @@ class FastVisualLevel:
             else load_locked_handoff(ROOT/self.route.visual_chassis_handoff,
                 now=time.time(),max_age_s=policy['handoff_max_age_s']))
         source=self.chassis_handoff.get('admission_source','visual_chassis')
-        chassis_only=(getattr(self,'placement_mode',VISUAL_SEATED)==LIDAR_SPECIAL_POINT
+        placement_mode=self.chassis_handoff.get('placement_mode',getattr(self,'placement_mode',VISUAL_SEATED))
+        chassis_only=(placement_mode==LIDAR_SPECIAL_POINT
                       and source in ('lidar_point_2','t2_current_position'))
-        distance_only=(getattr(self,'placement_mode',VISUAL_SEATED)==LIDAR_FIXED_STROKE
+        distance_only=(placement_mode==LIDAR_FIXED_STROKE
                        and source in ('lidar_point_2','t2_current_position'))
         self.save(chassis_handoff=self.chassis_handoff,entry_source=source+'+fixed_preobservation' if distance_only else source+'+d405_preobservation',
                   placement_mode=LIDAR_SPECIAL_POINT if chassis_only else LIDAR_FIXED_STROKE if distance_only else VISUAL_SEATED,
