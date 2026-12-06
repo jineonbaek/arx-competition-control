@@ -1,10 +1,28 @@
 """Finish placement after the saved route endpoint and its six-second push."""
 import copy
+import json
 import math
 import threading
 import time
 import numpy as np
 from placement_policy import CHASSIS_FORWARD_SDK, CHASSIS_FORWARD_SECONDS, CHASSIS_COMPLETION_BASIS
+
+
+def load_taught_dock(path):
+    dock = json.loads(path.read_text(encoding='utf-8'))
+    if (dock.get('version') != 1 or not isinstance(dock.get('map_id'), str)
+            or not dock['map_id']):
+        raise ValueError('入仓示教记录无效')
+    for key, size in (('chassis_pose', 3), ('arm_target_deg', 6)):
+        values = dock.get(key)
+        if (not isinstance(values, list) or len(values) != size
+                or not all(type(v) in (int, float) and math.isfinite(v) for v in values)):
+            raise ValueError('入仓示教姿态无效')
+    height = dock.get('lift_setpoint_rad')
+    if type(height) not in (int, float) or not math.isfinite(height) or not 0 < height <= 18:
+        raise ValueError('入仓示教升降高度无效')
+    return dict(map_id=dock['map_id'], chassis_pose=dock['chassis_pose'],
+                arm_target_deg=dock['arm_target_deg'], lift_acceptance_rad=math.floor(height))
 
 
 def special_target(definition):
@@ -53,7 +71,7 @@ class ChassisReleaseModule:
 
     def start(self,context):
         receipt=context.get('forward_receipt') or {}
-        if (receipt.get('status')!='completed' or receipt.get('output_ended') is not True
+        if not context.get('taught_dock') and (receipt.get('status')!='completed' or receipt.get('output_ended') is not True
                 or type(receipt.get('duration_s')) not in (int,float)
                 or not math.isfinite(receipt['duration_s']) or receipt['duration_s']<CHASSIS_FORWARD_SECONDS
                 or receipt.get('sdk_forward')!=CHASSIS_FORWARD_SDK):
@@ -85,7 +103,23 @@ class ChassisReleaseModule:
     def _run(self,context,run,original):
         prepared=original['placement']
         try:
-            self.backend.save(status='running',phase='release',reason=f'底盘 {CHASSIS_FORWARD_SECONDS:g} 秒推进已结束；松爪退出')
+            dock=context.get('taught_dock')
+            if dock:
+                from fast_visual_level import require_joint_arrival
+
+                def hold_at_height():
+                    state=self._guard(context,run,prepared)
+                    require_joint_arrival(state['arms']['right']['joints'],np.radians(dock['arm_target_deg']),2.)
+                    if state['body']['height'] < dock['lift_acceptance_rad']:
+                        raise ValueError('升降低于入仓验收高度，保持夹持')
+
+                self.backend.save(status='running',phase='chassis_dock',reason='底盘前往示教入仓完成位')
+                run['receipt']=self._phase(run,'chassis_dock',lambda:self._retreat(context,run,dock['chassis_pose'],hold_at_height))
+                if run['receipt'].get('status')!='completed' or run['receipt'].get('stationary') is not True:
+                    raise ValueError('入仓完成位停稳未确认，保持夹持')
+                hold_at_height()
+            basis='taught_dock_pose_stopped' if dock else CHASSIS_COMPLETION_BASIS
+            self.backend.save(status='running',phase='release',reason='底盘入仓完成，松爪退出')
             def release():
                 state=self._guard(context,run,prepared)
                 if state['chassis_active']:raise ValueError('底盘输出尚未结束，保持夹持')
@@ -114,7 +148,7 @@ class ChassisReleaseModule:
             run['chassis_retreat']=self._phase(run,'chassis_retreat',lambda:self._retreat(context,run,goal,guard))
             self._phase(run,'arm_return',lambda:self._arm_return(context,run,prepared))
             run.update(status='completed',phase='complete',returned=True,insertion_depth_verified=False,
-                       completion_basis=CHASSIS_COMPLETION_BASIS,reason='底盘入仓、松爪、退回 T2 并完成机械臂返回')
+                       completion_basis=basis,reason='底盘入仓、松爪、退回 T2 并完成机械臂返回')
             timeline=getattr(self.backend,'timeline',None)
             if timeline:timeline.complete()
             self.backend.save(status='complete',phase='complete',released=True,returned=True,insertion=True,

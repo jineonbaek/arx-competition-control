@@ -113,6 +113,9 @@ class NavigationSession:
         if scope=='competition' and context.get('competition_mode')=='demoday' and self.demoday_route is not None:
             self._prepare_demoday_route(context)
         definition,points,state=self.validate_start_route(scope);previous=state.get('task')
+        dock=context.get('taught_dock')
+        if dock and (definition['map_id']!=dock['map_id'] or definition['points'][-1].get('point_id')!='point_2'):
+            raise ValueError('点到点入仓需要示教所用地图，且导航路线以 T2 任务点结束')
         registration=self.client.register([p['point_id'] for p in points])
         self.scope=scope
         self.lease_seconds=registration['lease_seconds']

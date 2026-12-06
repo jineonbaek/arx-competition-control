@@ -15,6 +15,7 @@ class T2ExitStage(T2ArrivalStage):
  def inspect(self,context):return dict(status='completed' if not self.session.active else 'running')
 
 class T2TestTask(CompetitionTask):
+ taught_dock_single_test=True
  stages=(('navigate_t2','T2前一点 → T2，导航并停稳'),
          ('place','执行 T2 真实放置任务'),
          ('navigate_exit','放置完成后继续剩余导航，至路线终点结束'))
@@ -50,9 +51,9 @@ class T2TestTask(CompetitionTask):
   return super().action(client,data)
 
 
-def make_t2_navigation_task(controller,root,navigation,placement):
+def make_t2_navigation_task(controller,root,navigation,placement,*,taught_dock_path=None):
  """Keep real placement behind T2 arrival and the normal handoff receipt."""
- return T2TestTask(controller,root,navigation=navigation,modules={
+ return T2TestTask(controller,root,navigation=navigation,taught_dock_path=taught_dock_path,modules={
   'navigate_t2':T2ArrivalStage(navigation),
   'place':placement,
   'navigate_exit':T2ExitStage(navigation)})

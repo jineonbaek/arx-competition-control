@@ -60,6 +60,27 @@ class PrepareTests(unittest.TestCase):
 
 
 class ScheduleTests(unittest.TestCase):
+    def test_demoday_dock_skips_lowering_and_timed_forward(self):
+        import json
+        from pathlib import Path
+
+        fx=scheduler.CompetitionTests();fx.setUp();self.addCleanup(fx.doCleanups)
+        path=Path(fx.temp.name)/'dock.json'
+        path.write_text(json.dumps(dict(version=1,map_id='lab',chassis_pose=[.2,0.,0.],
+                                        arm_target_deg=[0]*6,lift_setpoint_rad=5.52)))
+        fx.task.taught_dock_path=path
+        fx.task.navigation=SimpleNamespace(active=False,prepare=lambda ctx:None,snapshot=lambda:{},
+            check=lambda:None,finish_forward=lambda ctx:self.fail('timed forward called'),
+            stop=lambda ctx:dict(stopped=True))
+        release=scheduler.Module(fx.trace,'release_after_chassis')
+        release.on_start=lambda ctx:self.assertEqual(ctx['taught_dock']['lift_acceptance_rad'],5)
+        fx.task.modules['release_after_chassis']=release
+        fx.task.action('browser',dict(action='start',mode='demoday',request_id='dock-test',
+            expected_epoch=fx.controller.command_epoch,environment_clear=True))
+        view=fx.wait('completed')
+        self.assertFalse(any(item['event']=='placement_lift_requested' for item in view['logs']))
+        self.assertNotIn('finish_forward',[task['id'] for task in view['tasks']])
+
     def exercise(self,forward_failure=False):
         fx=scheduler.CompetitionTests();fx.setUp();self.addCleanup(fx.doCleanups)
         active=[True];trace=fx.trace
@@ -125,6 +146,26 @@ class FinalizeTests(unittest.TestCase):
         self.assertLess(events.index('release'),events.index('retreat'));self.assertLess(events.index('retreat'),events.index('arm_return'))
         self.assertFalse(result['insertion_depth_verified']);self.assertTrue(result['returned'])
         with self.assertRaises(ValueError):f.start(ctx)
+
+    def test_taught_pose_requires_stopped_arrival_before_release(self):
+        for stopped in (False,True):
+            with self.subTest(stopped=stopped):
+                f,ctx,events=self.fixture({})
+                ctx['taught_dock']=dict(chassis_pose=[1.2,2.,0.],arm_target_deg=[0]*6,lift_acceptance_rad=5)
+                original=f.ctrl.snapshot
+                def feedback():
+                    state=original();state['body']['height']=5.27;return state
+                f.ctrl.snapshot=feedback
+                def travel(context,run,goal,guard):
+                    guard();events.append(tuple(goal));return dict(status='completed',stationary=stopped)
+                f._retreat=travel
+                f.start(ctx);f.runs[ctx['request_id']]['thread'].join(2.)
+                self.assertEqual(f.inspect(ctx)['status'],'completed' if stopped else 'failed')
+                self.assertIn((1.2,2.,0.),events)
+                if stopped:
+                    self.assertLess(events.index((1.2,2.,0.)),events.index('release'))
+                    self.assertLess(events.index('release'),events.index((1.,2.,0.)))
+                else:self.assertNotIn('release',events)
 
     def test_release_accepts_preparation_run_with_live_thread_handles(self):
         f,ctx,events=self.fixture()

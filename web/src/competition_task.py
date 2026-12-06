@@ -30,14 +30,20 @@ class Interrupted(Exception):
 
 class CompetitionTask:
     stages = STAGES
-    def __init__(self, controller, root, *, modules=None, recovery=None, navigation=None):
+    taught_dock_single_test = False
+    def __init__(self, controller, root, *, modules=None, recovery=None, navigation=None, taught_dock_path=None):
         self.controller, self.root = controller, Path(root)
         self.modules = dict(modules or {})
         self.recovery = recovery
         self.navigation = navigation
+        self.taught_dock_path = taught_dock_path
         self.lock = threading.RLock()
         self.active = None
         self.requests = {}
+
+    def uses_taught_dock(self, mode):
+        return (self.taught_dock_path is not None and 'release_after_chassis' in self.modules
+                and (mode == 'demoday' or self.taught_dock_single_test))
 
     def register(self, stage, module):
         """Process-only integration point; no browser can register an actuator."""
@@ -172,6 +178,7 @@ class CompetitionTask:
             token=s['token'], cancelled=s['cancel'], controller=self.controller,
             environment_clear=True, competition_token=s['competition_token'],
             forward_receipt=(s['records'].get('finish_forward') or {}).get('result'),
+            taught_dock=s.get('taught_dock'),
             chassis_insertion='release_after_chassis' in self.modules)
         release=self.modules.get('release_after_chassis')
         if callable(getattr(release,'hold',None)) and ((s['records'].get('place') or {}).get('result') or {}).get('placement_pending'):
@@ -274,7 +281,7 @@ class CompetitionTask:
                 raise ValueError(result.get('reason') or '原任务状态无法核实，不能重复启动')
         else:
             if self.navigation and self.navigation.active:self.navigation.before_work(context,stage)
-            if stage=='navigate_place':
+            if stage=='navigate_place' and not context.get('taught_dock'):
                 self.controller.submit_competition_lift({'type':'lift','target':0.},s['competition_token'])
                 s['lift_prepositioned']=True
                 self._save(s,'placement_lift_requested','0 rad; continue navigation without waiting')
@@ -366,6 +373,10 @@ class CompetitionTask:
             missing = [label for key, label in self.stages if key not in self.modules]
             if missing:
                 raise ValueError(missing[0] + '：能力未接入')
+            if self.uses_taught_dock(s.get('mode')):
+                from chassis_placement import load_taught_dock
+                if 'taught_dock' not in s:
+                    s['taught_dock']=load_taught_dock(self.taught_dock_path)
             self._prepare_run(s)
             self._save(s, 'current_state_checked', json.dumps(self._robot_evidence(), ensure_ascii=False)[:500])
             while s['index'] < len(self.stages):
@@ -399,7 +410,7 @@ class CompetitionTask:
             if self.navigation and self.navigation.active:
                 self._mode(s,True)
                 self.navigation.complete_route(self._context(s,'place',s['records']['place']))
-            if self.navigation and callable(getattr(self.navigation,'finish_forward',None)):
+            if not s.get('taught_dock') and self.navigation and callable(getattr(self.navigation,'finish_forward',None)):
                 self._check(s);self._mode(s,False)
                 record=s['records'].setdefault('finish_forward',dict(request_id=s['run_id']+':finish_forward'))
                 context=self._context(s,'finish_forward',record)

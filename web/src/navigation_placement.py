@@ -209,9 +209,13 @@ class NavigationPlacement:
             self._check(context,run)
             route=load_taught_route(self.root/'config/taught-placement.json')
             receipt=self._admit(context,run)
+            dock=context.get('taught_dock')
             if self.chassis_only:
-                from chassis_placement import special_target
-                run['special_target']=special_target(self.navigation.prepared_definition)
+                if dock:
+                    receipt['taught_dock']=dock
+                else:
+                    from chassis_placement import special_target
+                    run['special_target']=special_target(self.navigation.prepared_definition)
                 run['chassis_start_pose']=copy.deepcopy(receipt['chassis_pose'])
             self._check(context,run)
             result=self.placement.start_owned(context['token'],receipt)
@@ -229,7 +233,8 @@ class NavigationPlacement:
                     if self.placement.thread and self.placement.thread.is_alive():raise ValueError('预观察点准备未结束')
                     run.update(status='completed',phase='chassis_navigation',placement_pending=True,placement_confirmed=False,
                                completion_basis='preobservation_only',placement=copy.deepcopy(result),
-                               reason=f'预观察点准备完成；底盘特殊点及 {CHASSIS_FORWARD_SECONDS:g} 秒推进后才松爪')
+                               reason=('入仓姿态已就绪，等待底盘到入仓完成位并停稳' if dock else
+                                       f'预观察点准备完成；底盘特殊点及 {CHASSIS_FORWARD_SECONDS:g} 秒推进后才松爪'))
                     return
                 if result.get('status')=='complete':
                     outside=result.get('handle_outside_mm')

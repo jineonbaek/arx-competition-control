@@ -174,6 +174,14 @@ def make_handler(controller, arxgent=None, depth_control=None, vision=None, foun
                 for task in view.get('tasks',[]):
                     if task['id']=='place':task['label']='预观察点及 J4 补偿，保持夹持交给底盘'
                 view['target']=f'T2 → 预观察点保持 → 已保存特殊点 → 底盘前进{CHASSIS_FORWARD_SECONDS:g}秒 → 松爪、底盘退出、机械臂返回'
+                if owner.uses_taught_dock('demoday'):
+                    view['demoday_dock_target']='T2 → 保持夹持姿态 → 底盘到入仓完成位并停稳 → 松爪 → 退回 T2'
+                if owner.uses_taught_dock(view.get('mode')):
+                    view['placement_backend']='taught_dock_chassis'
+                    view['target']=view['demoday_dock_target']
+                    view['placement_readiness']['reason']=view['target']
+                    view['insertion_policy'].update(chassis_target='taught_dock_pose',terminal_forward_s=0.,
+                        terminal_forward_sdk=0.,release_after='taught_dock_pose_stopped',completion_basis='taught_dock_pose_stopped')
             if view.get('run_id'):
                 outcome=module.inspect({'request_id':view['run_id']+':place'})
                 if outcome.get('arm_progress'):view['placement_progress']=outcome['arm_progress']
@@ -578,11 +586,14 @@ def main():
     if battery_task:
         grasp=GraspModule(battery_task)
         modules.update(pick=grasp,carry=CarryReceiptModule(grasp))
+    taught_dock_path=Path.home()/'129-lab-demo-dock.json'
+    if not taught_dock_path.is_file():taught_dock_path=None
     competition_task=CompetitionTask(controller, WEB_ROOT.parent/'agent/competition-runs',
-        modules=modules,navigation=navigation,recovery=QwenRecovery(arxgent.config))
+        modules=modules,navigation=navigation,recovery=QwenRecovery(arxgent.config),taught_dock_path=taught_dock_path)
     single=(NavigationPlacement(controller,cabinet_preview,fast_level,navigation,WEB_ROOT.parent,lidar_locked=True)
             if t2_placement.chassis_only else TimedT2Placement(CurrentPositionPlacement(controller,fast_level,WEB_ROOT.parent),navigation,WEB_ROOT.parent))
-    t2_test_task=make_t2_navigation_task(controller,WEB_ROOT.parent/'agent/t2-test-runs',navigation,single)
+    t2_test_task=make_t2_navigation_task(controller,WEB_ROOT.parent/'agent/t2-test-runs',navigation,single,
+                                        taught_dock_path=taught_dock_path)
     if single.chassis_only:t2_test_task.modules['release_after_chassis']=ChassisReleaseModule(single)
     placement_modes=PlacementModeSwitch(controller,cabinet_preview,fast_level,navigation,WEB_ROOT.parent,competition_task,t2_test_task)
     server = ThreadingHTTPServer((args.host, args.port), make_handler(controller, arxgent,

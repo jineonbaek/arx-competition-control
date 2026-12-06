@@ -1158,6 +1158,12 @@ class FastVisualLevel:
                   d405_skipped=distance_only or chassis_only,seat_verification_enabled=not (distance_only or chassis_only))
         saved=getattr(self,'saved_observation',lambda:None)()
         self.base_insert_speed=saved.get('insert_speed_mm_s',8.) if saved else 8.
+        dock=self.chassis_handoff.get('taught_dock') if chassis_only else None
+        if dock:
+            if self.ctrl.snapshot()['body']['height'] < dock['lift_acceptance_rad']:
+                raise ValueError('升降低于入仓验收高度，保持夹持')
+            saved=dict(preobserve_joints_deg=dock['arm_target_deg'],preobserve_source='示教入仓姿态',
+                       tolerance_mm=(saved or {}).get('tolerance_mm',1.))
         preobservation=None if saved else load_preobservation_waypoint(ROOT/self.route.d405_preobservation_waypoint,self.height)
         contact=np.asarray(self.contact,float);self.attachment=np.eye(4);self.attachment[:3,:3]=OBJECT_TO_TOOL
         self.attachment[:3,3]=-(OBJECT_TO_TOOL@contact)/1000.
@@ -1208,7 +1214,8 @@ class FastVisualLevel:
                       chassis_return_route_rad=copy.deepcopy(self.reached_route),chassis_driver_instance=self.driver,
                       chassis_gripper_raw=self.raw,d405_skipped=True,seat_verification_enabled=False,
                       insertion_depth_verified=False,insertion=False,released=False,returned=False,
-                      reason=f'机械臂保持预观察点和夹持；等待底盘到特殊点并前进 {CHASSIS_FORWARD_SECONDS:g} 秒')
+                      reason=('机械臂保持入仓姿态和夹持，等待底盘到入仓完成位' if dock else
+                              f'机械臂保持预观察点和夹持；等待底盘到特殊点并前进 {CHASSIS_FORWARD_SECONDS:g} 秒'))
             self.timeline.start('chassis_navigation')
             return
         if distance_only:
