@@ -76,3 +76,26 @@ def command_audit(grid,poses):
     # Full geometry and grid-square interpolation are unchanged.
     from path_audit import AuditGrid
     return AuditGrid.along(grid,poses)
+
+def safe_command(scenes,command,measured):
+    """Drop conflicting requested axes; every candidate keeps the full motion audit."""
+    import numpy as np
+    command=np.asarray(command,dtype=float)
+    x,y,w=command
+    translation=[np.array([x,0.,0.]),np.array([0.,y,0.])]
+    translation.sort(key=lambda v:np.linalg.norm(v),reverse=True)
+    candidates=[command,np.array([x,y,0.]),*translation,np.array([0.,0.,w])]
+    first=None;seen=set()
+    for candidate in candidates:
+        key=tuple(candidate)
+        if key in seen or (first is not None and not np.any(candidate)):continue
+        seen.add(key);blocked=None
+        for frame,grid,pose in scenes:
+            for sweep in command_sweeps(pose,candidate,measured):
+                if issue:=command_audit(grid,sweep)['first']:
+                    blocked=(frame,issue);break
+            if blocked:break
+        if blocked is None:return candidate
+        if first is None:first=blocked
+    frame,issue=first
+    raise ValueError(f'{frame}_sweep_blocked {issue}')

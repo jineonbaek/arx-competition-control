@@ -20,7 +20,7 @@ from tf2_ros import TransformException
 
 from goal_drive import Driver
 from axis_trial import body_delta
-from mppi_trial.speed_profile import command_sweeps as swept_poses,cap_sdk,SpeedMode,scene_reason,NORMAL_PERCENT,SLOW_PERCENT,NORMAL_SDK,SLOW_SDK,command_audit
+from mppi_trial.speed_profile import cap_sdk,SpeedMode,scene_reason,NORMAL_PERCENT,SLOW_PERCENT,NORMAL_SDK,SLOW_SDK,safe_command
 from mppi_trial.session_policy import changed_route, valid_effort, slew_effort, CommandEpoch, OwnedGoals, waitable_startup
 from mppi_trial.trial_policy import ReadinessHold, speed_factors
 from mppi_trial.stationary import StopWindow
@@ -778,11 +778,8 @@ class MppiDriver(RetainedGoal,Driver):
                 # Brake translation while yaw finishes; measured-motion sweeps
                 # and the independent final position check still apply.
                 if near:command[:2]=0.
-                for frame,current in [('map',pose),('odom',odom)]:
-                    for sweep in swept_poses(current,command,measured):
-                        if issue:=command_audit(self.grids[frame][1],sweep)['first']:
-                            self.recovery_blocker=(frame,issue['first_cell'])
-                            raise ValueError(f'{frame}_sweep_blocked {issue}')
+                command=safe_command([(frame,self.grids[frame][1],current)
+                    for frame,current in [('map',pose),('odom',odom)]],command,measured)
                 if self.stale_inputs() or time.monotonic()-tick>.10:
                     self.brake();prior=np.zeros(3)
                     hold.update(False,time.monotonic());self.spin(.025);continue
