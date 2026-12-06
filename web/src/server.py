@@ -374,6 +374,10 @@ def make_handler(controller, arxgent=None, depth_control=None, vision=None, foun
             if path == "/api/state":
                 state=controller.snapshot()
                 if navigation is not None:state['terminal_forward']=navigation.terminal_forward_permit()
+                if competition_task is not None:
+                    with competition_task.lock:
+                        task=competition_task.active
+                        state['competition_mode']=task.get('mode','stable') if task and task['competition_token'] is not None else None
                 return self.json(200,state)
             if path == '/api/arxgent':
                 if not self.client():

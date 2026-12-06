@@ -46,7 +46,7 @@ def resume_contact(n,epoch):
   if old is not None and old[0]==stamp:
    if not np.array_equal(mp,old[1]) or not np.array_equal(od,old[2]):raise ValueError('motion_pose_changed_during_proof')
   else:chain.sample(mp,od,stamp,n.now())
-  return mp,od,stamp
+  return mp,od,stamp,s.get('competition_mode')
  def close():
   handle=state['handle']
   if handle is None:return True
@@ -60,7 +60,11 @@ def resume_contact(n,epoch):
  if state['complete']:return 'arrived_stopped'
  if not state['attempted']:
   if not n.transport.native_sdk:raise ValueError('special_native_sdk_required')
-  n.wait_controller_quiet(epoch);proof(require_idle=True);intent()
+  n.wait_controller_quiet(epoch);_,_,_,mode=proof(require_idle=True);intent()
+  if mode=='demoday':
+   state['complete']=True
+   n.status('t1_demoday_handoff');n.waypoints.show('demoday：T1到点停稳，跳过前推贴靠，直接交接抓取')
+   return 'arrived_stopped'
   state['handle']=n.transport.current
   n.status('t1_contact_forward');n.waypoints.show('T1交接前贴靠：车头正前方0.225 SDK，单次2秒')
   began=time.monotonic()
@@ -88,7 +92,7 @@ def resume_contact(n,epoch):
  if close() is False:raise ValueError('previous_output_end_unconfirmed')
  # The bounded pulse is over. Do not add a second measured-stop window before
  # handing off; retain ownership, cancellation and current-source validation.
- _,_,stamp=proof(require_idle=True)
+ _,_,stamp,_=proof(require_idle=True)
  intent();n.validate_motion_proof(stamp)
  state['complete']=True
  n.status('t1_contact_handoff');n.waypoints.show('T1贴靠输出已结束，直接交接任务')

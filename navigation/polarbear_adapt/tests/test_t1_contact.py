@@ -23,7 +23,7 @@ class Driver:
   self.payloads.append(dict(m));self.events.append(('payload',dict(m)))
   if self.fail_send and m['type']!='chassis.end_output' and any(m[k] for k in ('x','y','omega')):raise TimeoutError('lost ack')
   return dict(ok=True)
- def console(self,*a,**kw):return io.BytesIO(json.dumps(dict(execution_enabled=True,nav_sdk_ready=True,body=dict(fresh=True),chassis_active=False,capabilities=dict(chassis=''))).encode())
+ def console(self,*a,**kw):return io.BytesIO(json.dumps(dict(execution_enabled=True,nav_sdk_ready=True,body=dict(fresh=True),chassis_active=False,capabilities=dict(chassis=''),competition_mode=getattr(self,'competition_mode',None))).encode())
  def now(self):return self.clock.t
  def special_poses(self):
   if self.clock.t<self.stale_until:raise ValueError('special_pose_stale')
@@ -60,6 +60,33 @@ class ContactTests(unittest.TestCase):
   self.assertTrue(all(0<p['ttl_s']<=.2 for p in ps))
   self.assertTrue(all(p['issued_at']+p['ttl_s']<=102.+1e-9 for p in ps))
   self.assertTrue(all(tuple(p[k] for k in ('x','y','omega'))==(.225,0.,0.) for p in ps))
+ def test_demoday_hands_off_without_forward_output_or_two_second_wait(self):
+  n=Driver();n.competition_mode='demoday'
+  self.assertEqual(self.run_contact(n),'arrived_stopped')
+  self.assertEqual(n.payloads,[]);self.assertAlmostEqual(n.now(),100.)
+  self.assertTrue(n.t1_contact_session['complete']);self.assertFalse(n.active)
+  self.assertIn(('status','t1_demoday_handoff'),n.events)
+  self.run_contact(n);self.assertEqual(n.payloads,[])
+ def test_original_stable_and_fast_modes_keep_the_forward_pulse(self):
+  for mode in ('stable','fast'):
+   n=Driver();n.competition_mode=mode
+   self.assertEqual(self.run_contact(n),'arrived_stopped')
+   self.assertTrue(n.pulses());self.assertAlmostEqual(n.now(),102.)
+   self.assertTrue(all(tuple(p[k] for k in ('x','y','omega'))==(.225,0.,0.) for p in n.pulses()))
+ def test_demoday_keeps_existing_intent_and_pose_checks(self):
+  n=Driver();n.competition_mode='demoday';n.gate=False
+  with self.assertRaisesRegex(ValueError,'execution_gate_closed'):self.run_contact(n)
+  self.assertEqual(n.payloads,[])
+  n.gate=True;n.stale_until=101.
+  with self.assertRaisesRegex(ValueError,'special_pose_stale'):self.run_contact(n)
+  self.assertFalse(n.t1_contact_session['complete']);self.assertEqual(n.payloads,[])
+ def test_demoday_common_goal_exit_skips_contact_for_normal_and_special_t1(self):
+  from mppi_goal_drive import MppiDriver
+  for special in (False,True):
+   n=Driver();n.competition_mode='demoday';n._special_execution=special
+   with patch('special_runtime.run_special',return_value='arrived_stopped'),patch('t1_contact_runtime.time.monotonic',n.clock.now),patch('t1_contact_runtime.rclpy.ok',return_value=True):
+    self.assertEqual(MppiDriver.run_goal(n),'arrived_stopped')
+   self.assertEqual(n.payloads,[]);self.assertAlmostEqual(n.now(),100.)
  def test_completed_stage_cannot_pulse_again(self):
   n=Driver();self.run_contact(n);count=len(n.pulses());self.run_contact(n);self.assertEqual(len(n.pulses()),count)
  def test_cancel_during_pulse_closes_output_without_handoff(self):

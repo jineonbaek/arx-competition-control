@@ -53,6 +53,21 @@ class HTTPTests(unittest.TestCase):
             self.assertEqual(self.request("GET", path)[0], 200)
         self.assertEqual(self.adapter.calls, [])
 
+    def test_state_reports_mode_only_for_the_current_owned_competition(self):
+        from types import SimpleNamespace
+        competition = SimpleNamespace(lock=threading.RLock(), active=None)
+        self.server.RequestHandlerClass = make_handler(self.controller, competition_task=competition)
+        for mode, owned, expected in ((None, False, None), ('demoday', True, 'demoday'),
+                                      ('stable', True, 'stable'), ('fast', True, 'fast'),
+                                      ('demoday', False, None)):
+            with self.subTest(mode=mode, owned=owned):
+                competition.active = (None if mode is None else
+                    dict(mode=mode, competition_token=object() if owned else None))
+                code, _, body = self.request('GET', '/api/state')
+                self.assertEqual(code, 200)
+                self.assertEqual(json.loads(body).get('competition_mode'), expected)
+        self.assertEqual(self.adapter.calls, [])
+
     def test_tcp_capture_endpoint_records_feedback_without_dispatching_motion(self):
         import numpy as np
         class DeterministicWristModel:
