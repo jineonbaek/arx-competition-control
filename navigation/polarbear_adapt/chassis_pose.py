@@ -12,7 +12,7 @@ from rclpy.qos import QoSProfile,DurabilityPolicy,ReliabilityPolicy
 from rclpy.time import Time
 from geometry_msgs.msg import PoseArray,PoseWithCovarianceStamped,Pose
 from nav_msgs.msg import Odometry
-from tf2_ros import Buffer,TransformListener,TransformException
+from tf2_ros import Buffer,TransformListener,TransformException,ExtrapolationException
 from scipy.spatial.transform import Rotation
 import numpy as np
 import os
@@ -41,7 +41,7 @@ def transform_pose(transform,pose):
 class PoseAuthority(Node):
     def __init__(self):
         super().__init__('pb_chassis_pose')
-        self.policy=PosePolicy();self.latest=None;self.awaiting=None;self.after=None
+        self.policy=PosePolicy();self.latest=None;self.awaiting=None;self.after=None;self.last_valid=None
         self.saved=bool(os.getenv('ARX_SAVED_MAP'))
         self.buffer=Buffer();self.listener=TransformListener(self.buffer,self)
         qos=QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -64,6 +64,7 @@ class PoseAuthority(Node):
         if (self.awaiting is not None and msg.header.frame_id=='map' and
             Time.from_msg(msg.header.stamp).nanoseconds>=self.awaiting):self.awaiting=None
     def publish_invalid(self):
+        self.last_valid=None
         m=PoseArray();m.header.frame_id='map';m.header.stamp=self.get_clock().now().to_msg();self.pub.publish(m)
     def publish(self):
         msg=self.latest
@@ -79,11 +80,19 @@ class PoseAuthority(Node):
             alignment=Pose();alignment.position.x=tf.translation.x;alignment.position.y=tf.translation.y;alignment.position.z=tf.translation.z;alignment.orientation=tf.rotation
             if not valid_pose(alignment):raise ValueError('invalid alignment')
             map_pose=transform_pose(tf,msg.pose.pose)
+        except ExtrapolationException:
+            # Wait for matching TF using the last real batch and its unchanged source deadline.
+            previous=self.last_valid
+            if previous is not None and self.policy.accept(Time.from_msg(previous.header.stamp).nanoseconds,
+                    self.get_clock().now().nanoseconds,self.policy.alignment):
+                self.pub.publish(previous);return
+            self.policy.reject();self.publish_invalid();return
         except (TransformException,ValueError):
             self.policy.reject();self.publish_invalid();return
         valid=self.policy.accept(stamp.nanoseconds,self.get_clock().now().nanoseconds,planar(alignment))
         m=PoseArray();m.header.frame_id='map';m.header.stamp=msg.header.stamp
         if valid:m.poses=[map_pose,copy.deepcopy(msg.pose.pose)]
+        self.last_valid=m if valid else None
         self.pub.publish(m)
 
 def main():
