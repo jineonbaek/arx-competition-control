@@ -10,9 +10,10 @@ from rclpy.qos import qos_profile_sensor_data
 
 
 class TFReceiver:
-    def __init__(self,buffer,context,*,use_sim_time=False,scan_topic=None):
+    def __init__(self,buffer,context,*,use_sim_time=False,scan_topic=None,input_topics=()):
         self.buffer=buffer;self.lock=threading.Lock();self.edges={};self.errors=[];self.closed=False
         self.scan_sample=None
+        self.inputs={}
         self.node=Node(f'exec_tf_rx_{os.getpid()}_{id(self):x}',namespace='/_pb_internal',
             context=context,use_global_arguments=False,enable_rosout=False,
             start_parameter_services=False,parameter_overrides=[Parameter('use_sim_time',value=use_sim_time)])
@@ -23,6 +24,8 @@ class TFReceiver:
         self.sub=self.node.create_subscription(TFMessage,'/tf',self.dynamic,dynamic)
         self.static_sub=self.node.create_subscription(TFMessage,'/tf_static',self.static,static)
         self.scan_sub=None if scan_topic is None else self.node.create_subscription(LaserScan,scan_topic,self.receive_scan,qos_profile_sensor_data)
+        self.input_subs=[self.node.create_subscription(kind,topic,lambda msg,k=key:self.receive_input(k,msg),qos)
+                         for key,kind,topic,qos in input_topics]
         self.executor=SingleThreadedExecutor(context=context);self.executor.add_node(self.node)
         self.thread=threading.Thread(target=self.spin,name='executor-tf-reception',daemon=True);self.thread.start()
     def spin(self):
@@ -39,6 +42,11 @@ class TFReceiver:
             if self.scan_sample is None or stamp>self.scan_sample[0]:self.scan_sample=(stamp,receipt)
     def scan_snapshot(self):
         with self.lock:return None if self.closed else self.scan_sample
+    def receive_input(self,key,message):
+        receipt=time.monotonic()
+        with self.lock:self.inputs[key]=(receipt,message)
+    def input_snapshot(self):
+        with self.lock:return {} if self.closed else self.inputs.copy()
     def receive(self,message,info,static):
         receipt=time.monotonic();now=self.node.get_clock().now().nanoseconds
         received=getattr(info,'received_timestamp',0);queue_ms=(time.time_ns()-received)/1e6 if received else None

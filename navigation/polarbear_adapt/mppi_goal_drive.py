@@ -10,8 +10,8 @@ import hashlib
 
 import numpy as np
 import rclpy
-from geometry_msgs.msg import PoseStamped, TwistStamped
-from nav_msgs.msg import Path
+from geometry_msgs.msg import PoseStamped, TwistStamped,PoseArray
+from nav_msgs.msg import Path,OccupancyGrid,Odometry
 from nav2_msgs.action import FollowPath
 from nav2_msgs.msg import SpeedLimit
 from rclpy.action import ActionClient
@@ -25,6 +25,7 @@ from mppi_trial.session_policy import changed_route, valid_effort, slew_effort, 
 from mppi_trial.trial_policy import ReadinessHold, speed_factors
 from mppi_trial.stationary import StopWindow
 from rclpy.time import Time
+from rclpy.qos import QoSProfile,DurabilityPolicy,qos_profile_sensor_data
 from follow_preview import fresh
 from path_audit import heading
 from mppi_trial.path_retention import safe_suffix
@@ -44,7 +45,20 @@ class MppiDriver(RetainedGoal,Driver):
     def __init__(self):
         super().__init__()
         self.listener.unregister()
-        self.tf_receiver=TFReceiver(self.tf,self.context,use_sim_time=bool(self.get_parameter("use_sim_time").value),scan_topic=self.resolve_topic_name('/pb/scan'))
+        ns=os.getenv('ARX_MPPI_NAMESPACE','/pb/mppi')
+        retained=QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        topics=[('pose',PoseArray,'/pb/chassis_pose',retained),
+                ('odom',Odometry,'/localization/odometry',qos_profile_sensor_data),
+                ('map',OccupancyGrid,'/global_costmap/costmap',retained),
+                ('odom_grid',OccupancyGrid,'/local_costmap/costmap',retained)]
+        topics.extend((key,kind,ns+'/'+suffix,1) for key,kind,suffix in
+                      [('sdk',TwistStamped,'sdk_preview'),('status',String,'preview_status'),('inputs',Bool,'inputs_ready')])
+        self.tf_receiver=TFReceiver(self.tf,self.context,use_sim_time=bool(self.get_parameter("use_sim_time").value),
+            scan_topic=self.resolve_topic_name('/pb/scan'),input_topics=topics)
+        # A delayed main-queue copy must not overwrite the independently received input.
+        moved={self.resolve_topic_name(t) for _,_,t,_ in topics}
+        for sub in list(self.subscriptions):
+            if sub.topic_name in moved:self.destroy_subscription(sub)
         self.tf_diagnostic_at=0.
         self.transport.native_sdk=True
         self.mppi_received={}
@@ -74,10 +88,7 @@ class MppiDriver(RetainedGoal,Driver):
         self.parked_reason=None;self.retention_pause=None
         self.worker_mission=None;self.worker_instance=None
         self.audit_retry=self.create_timer(.01,self.retry_audit_path)
-        ns=os.getenv('ARX_MPPI_NAMESPACE','/pb/mppi')
         self.mppi_client=ActionClient(self,FollowPath,os.getenv('ARX_MPPI_ACTION','/follow_path'))
-        for key,kind,suffix in [('sdk',TwistStamped,'sdk_preview'),('status',String,'preview_status'),('inputs',Bool,'inputs_ready')]:
-            self.create_subscription(kind,ns+'/'+suffix,lambda msg,k=key:self.mppi_received.update({k:(time.monotonic(),msg)}),1)
 
     def destroy_node(self):
         if hasattr(self,'tf_receiver'):self.tf_receiver.close()
@@ -95,8 +106,31 @@ class MppiDriver(RetainedGoal,Driver):
         for _ in range(16):
             if time.monotonic()>=deadline or not rclpy.ok():break
             rclpy.spin_once(self,timeout_sec=0.)
+        self.refresh_inputs(include_grids=True)
+
+    def refresh_inputs(self,include_grids=False):
+        receiver=getattr(self,'tf_receiver',None)
+        samples={} if receiver is None else getattr(receiver,'input_snapshot',lambda:{})()
+        if not hasattr(self,'received_inputs'):self.received_inputs={}
+        for key,(received,msg) in samples.items():
+            if received<=self.received_inputs.get(key,-math.inf):continue
+            # Apply maps at the spin boundary, never halfway through a command proof.
+            if key in ('map','odom_grid') and not include_grids:continue
+            if key=='pose':self.receive_chassis_snapshot(msg)
+            elif key in ('map','odom_grid'):self.grid(msg,'map' if key=='map' else 'odom')
+            elif key=='odom':
+                topic='/localization/odometry';old=self.sensor.get(topic);stamp=msg.header.stamp
+                if old is None or (stamp.sec,stamp.nanosec)>(old.sec,old.nanosec):
+                    self.sensor[topic]=stamp;self.sensor_received[topic]=received
+            else:self.mppi_received[key]=(received,msg)
+            self.received_inputs[key]=received
+
+    def motion_poses(self):
+        self.refresh_inputs()
+        return super().motion_poses()
 
     def stale_inputs(self):
+        self.refresh_inputs()
         stale=super().stale_inputs()
         receiver=getattr(self,'tf_receiver',None)
         if '/pb/scan' in stale and receiver is not None:
