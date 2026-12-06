@@ -3,6 +3,9 @@ import tempfile
 import time
 import unittest
 import uuid
+import json
+import threading
+from types import SimpleNamespace
 from pathlib import Path
 from test_control import Controller,FakeAdapter,configured,Rejected
 from navigation_session import NavigationSession
@@ -13,6 +16,44 @@ try:
     from task_handoff import HandoffHub
     from task_http import TaskServer
 except ImportError:HandoffHub=None
+
+
+class DemoDaySavedRouteTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        self.saved=dict(schema_version=2,route_id=str(uuid.uuid4()),map_id='map',points=[
+            dict(type='task',point_id=p,id=p,pose=[1.,0.,0.]) for p in ('point_1','point_2')])
+        self.path=Path(self.temp.name)/'129-lab-demo-route.json'
+        self.path.write_text(json.dumps(self.saved))
+        self.view=dict(available=True,status='已取消 0/0',definition=dict(route_id='empty',map_id='map',points=[]))
+        self.live=dict(route_id='empty',map_id='map',running=False,state='cancelled')
+        self.sent=[]
+        def command(action,ident,route_id=None,**kwargs):
+            self.sent.append((action,kwargs))
+            self.view.update(definition=kwargs['definition'],status='待开始 0/2')
+            self.live.update(route_id=self.saved['route_id'],state='draft')
+        route=SimpleNamespace(snapshot=lambda:dict(route=self.view),command=command,receipt=lambda ident:dict(status='published'))
+        client=SimpleNamespace(state=lambda:dict(route=self.live,task=None))
+        self.session=NavigationSession(None,route,client,demoday_route=self.path)
+        self.context=dict(run_id='test',cancelled=threading.Event())
+
+    def test_saved_route_restored_without_starting_or_changing_saved_file(self):
+        original=self.path.read_bytes()
+        self.session._prepare_demoday_route(self.context)
+        self.assertEqual(self.view['definition'],self.saved)
+        self.assertEqual([a for a,_ in self.sent],['load'])
+        self.session._prepare_demoday_route(self.context)
+        self.assertEqual(len(self.sent),1)
+        self.assertEqual(self.path.read_bytes(),original)
+
+    def test_running_route_or_wrong_map_is_never_replaced(self):
+        for change in (dict(running=True),dict(map_id='other')):
+            with self.subTest(change=change):
+                self.live.update(change)
+                if 'map_id' in change:self.view['definition']['map_id']='other'
+                with self.assertRaises(ValueError):self.session._prepare_demoday_route(self.context)
+                self.assertEqual(self.sent,[])
+                self.live.update(running=False,map_id='map')
 
 
 class RouteCompletionDecisionTests(unittest.TestCase):
@@ -131,6 +172,31 @@ class NavigationSessionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'地点|到访'):self.poll(first,'completed')
         self.session.stop(self.context);self.ctrl.release_competition(self.lease)
 
+    def test_demoday_stop_retains_route_and_does_not_send_clear(self):
+        self.context['competition_mode']='demoday'
+        self.session.prepare(self.context)
+        self.session.begin(self.context)
+        visit=self.arrive('point_1')
+        self.poll(self.session.stage('point_1'),'completed')
+        original=self.route.definition.copy()
+        def command(action,ident,route_id=None,**kwargs):
+            self.route.sent.append((action,ident));self.route.results[ident]=dict(status='published')
+            self.route.status='已取消 0/2'
+            self.hub.set_route(self.route.definition,state='cancelled',running=False,index=0)
+            self.hub.cancel()
+        self.route.command=command
+        state=self.session.client.state
+        def acknowledge_cancel():
+            task=self.hub.state().get('task') or {}
+            if task.get('status')=='cancelled':self.hub.acknowledge(task['visit_id'])
+            return state()
+        self.session.client.state=acknowledge_cancel
+        self.assertTrue(self.session.stop(self.context)['stopped'])
+        self.assertEqual([a for a,_ in self.route.sent],['start','stop'])
+        self.assertEqual(self.route.definition,original)
+        self.assertEqual(self.hub.state()['task']['status'],'acknowledged')
+        self.ctrl.release_competition(self.lease)
+
     def test_failed_route_and_late_accept_do_not_replay_start(self):
         first=self.session.stage('point_1');first.start(self.context)
         self.route.status='已取消 0/0'
@@ -181,6 +247,7 @@ class NavigationSessionTests(unittest.TestCase):
         modules['pick'].on_start=check_work
         if stop_in_pick:modules['pick'].status='running'
         task=CompetitionTask(self.ctrl,Path(self.temp.name)/'total',modules=modules,navigation=self.session)
+        self.session.finish_forward=lambda context:dict(status='completed',output_ended=True)
         self.addCleanup(task.close)
         finish=threading.Event();errors=[]
         def virtual_navigation():

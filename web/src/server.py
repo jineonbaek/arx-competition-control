@@ -567,7 +567,8 @@ def main():
     placement_preview=PlacementPreview(controller,depth_control)
     placement_task=make_placement_task(controller,placement_preview,args.placement_policy,depth_control,WEB_ROOT.parent)
     battery_task=make_battery_task(controller,args.port,args.battery_policy,depth_control)
-    navigation=NavigationSession(controller,RouteMailbox(STATE_FILE.parent,read_snapshot))
+    navigation=NavigationSession(controller,RouteMailbox(STATE_FILE.parent,read_snapshot),
+                                 demoday_route=Path.home()/'129-lab-demo-route.json')
     from chassis_placement import ChassisReleaseModule
     t2_placement=NavigationPlacement(controller,cabinet_preview,fast_level,navigation,WEB_ROOT.parent,lidar_locked=True)
     if not t2_placement.chassis_only:t2_placement=TimedT2Placement(t2_placement,navigation,WEB_ROOT.parent)

@@ -33,6 +33,24 @@ class RouteRelayTests(unittest.TestCase):
         subprocess.run([sys.executable,'-I','-c',
             'import sys;sys.path.insert(0,'+repr(source)+');import navigation_route'],check=True)
 
+    def test_stop_preserves_definition_and_saved_load_uses_compare_and_swap(self):
+        from types import SimpleNamespace
+        edits=[]
+        self.relay.edit_pub=SimpleNamespace(publish=lambda msg:edits.append(json.loads(msg.data)))
+        self.relay.string=lambda **kw:SimpleNamespace(**kw)
+        saved=dict(schema_version=2,route_id='saved',map_id='map',points=[])
+        before=dict(self.relay.definition)
+        self.box.command('stop','stop','route');self.relay.tick()
+        self.assertEqual(self.sent,['stop'])
+        self.assertEqual(self.relay.definition,before)
+        self.box.command('load','load','route',expected_definition=before,definition=saved)
+        self.relay.tick()
+        self.assertEqual(edits,[dict(action='replace_if_unchanged',expected_definition=before,definition=saved)])
+        self.box.command('load','stale','route',expected_definition=dict(route_id='other'),definition=saved)
+        self.relay.tick()
+        self.assertEqual(self.box.receipt('stale')['status'],'rejected')
+        self.assertEqual(len(edits),1)
+
     def test_restart_does_not_replay_pending_start_and_stale_observer_cannot_queue_motion(self):
         self.box.command('start','pending','route')
         restarted=RouteRelay(self.root);restarted.available=lambda:True

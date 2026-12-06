@@ -27,12 +27,13 @@ class RouteMailbox:
     def __init__(self, root, snapshot):
         self.root,self.snapshot=Path(root),snapshot
 
-    def command(self, action, request_id, route_id=None, expected_definition=None,start_request_id=None):
+    def command(self, action, request_id, route_id=None, expected_definition=None,start_request_id=None,definition=None):
         route=self.snapshot().get('route') or {}
         if not route.get('available'):raise ValueError('导航执行端或地图观察服务未就绪；请先启动导航并准备路线')
         value=dict(action=action,request_id=request_id,route_id=route_id)
         if action=='start_t2':value['expected_definition']=copy.deepcopy(expected_definition)
         if action=='cancel':value['start_request_id']=start_request_id
+        if action=='load':value.update(expected_definition=copy.deepcopy(expected_definition),definition=copy.deepcopy(definition))
         path=self.root/'navigation-command.json'
         old=read(path)
         if old.get('request_id')==request_id:
@@ -61,6 +62,8 @@ class RouteRelay:
         node.create_subscription(String,'/pb/waypoints/t2_receipt',self.on_t2_receipt,QoSProfile(depth=10,durability=DurabilityPolicy.TRANSIENT_LOCAL))
         node.create_subscription(String,'/pb/waypoints/terminal_forward_receipt',self.on_terminal_forward,QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.publishers={kind:node.create_publisher(Empty,'/pb/waypoints/'+kind,5) for kind in ('start','clear')}
+        self.publishers['stop']=node.create_publisher(Empty,'/pb/drive_cancel',5)
+        self.edit_pub=node.create_publisher(String,'/pb/waypoints/edit',5)
         qos=QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL)
         node.create_subscription(String,'/pb/waypoints/definition',self.on_definition,qos)
         node.create_subscription(String,'/pb/waypoints/status',lambda m:setattr(self,'status',m.data),qos)
@@ -74,7 +77,7 @@ class RouteRelay:
         except ValueError:pass
 
     def available(self):
-        return bool(self.publishers) and all(p.get_subscription_count()>0 for p in self.publishers.values())
+        return bool(self.publishers) and all(self.publishers[k].get_subscription_count()>0 for k in ('start','clear'))
 
     def on_drive(self,msg):self.drive_status=msg.data;self.drive_received=time.monotonic()
 
@@ -110,9 +113,15 @@ class RouteRelay:
             action=value.get('action');fields={'request_id','action','route_id'}
             if action=='start_t2':fields.add('expected_definition')
             if action=='cancel':fields.add('start_request_id')
-            if set(value)!=fields or action not in ('start','clear','start_t2','cancel'):raise ValueError('无效路线请求')
+            if action=='load':fields|={'expected_definition','definition'}
+            if set(value)!=fields or action not in ('start','clear','start_t2','cancel','stop','load'):raise ValueError('无效路线请求')
             if not self.available():raise ValueError('导航执行端未订阅路线入口')
-            if action in ('start','start_t2') and value['route_id']!=self.definition.get('route_id'):raise ValueError('路线已被修改，请重新核对后开始')
+            if action in ('start','start_t2','stop','load') and value['route_id']!=self.definition.get('route_id'):raise ValueError('路线已被修改，请重新核对后开始')
+            if action=='load':
+                if value['expected_definition']!=self.definition:raise ValueError('路线已改变，保留当前编辑')
+                self.edit_pub.publish(self.string(data=json.dumps(dict(action='replace_if_unchanged',
+                    expected_definition=value['expected_definition'],definition=value['definition']))))
+                self.result(dict(request_id=request,status='published'));return
             if action in ('start_t2','cancel'):
                 if action=='start_t2' and value['expected_definition']!=self.definition:raise ValueError('路线点已被修改，请重新开始T2实测')
                 if self.range_pub.get_subscription_count()<1:raise ValueError('导航执行端未接入T2实测入口')

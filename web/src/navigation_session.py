@@ -1,8 +1,10 @@
 """Adapt the colleague's route and task protocol; no navigation algorithm or grasp changes."""
 import copy
+import json
 import threading
 import time
 import uuid
+from pathlib import Path
 from urllib.error import HTTPError,URLError
 from navigation.polarbear_adapt.t2_scope import t2_pair_indices
 
@@ -22,8 +24,9 @@ class NavigationStage:
 
 
 class NavigationSession:
-    def __init__(self,controller,route,client=None):
+    def __init__(self,controller,route,client=None,*,demoday_route=None):
         self.controller,self.route=controller,route
+        self.demoday_route=Path(demoday_route) if demoday_route is not None else None
         self.lock=threading.RLock();self.active=False;self.error=''
         self.client=client
         if self.client is None:
@@ -79,9 +82,36 @@ class NavigationSession:
         if previous and previous['status']!='acknowledged':raise ValueError('导航上一次到访尚未确认结束')
         return definition,points,state
 
+    def _prepare_demoday_route(self,context):
+        definition=json.loads(self.demoday_route.read_text(encoding='utf-8'))
+        view=self.route.snapshot().get('route') or {};current=view.get('definition') or {}
+        state=self.client.state();live=state.get('route') or {};task=state.get('task') or {}
+        if (not view.get('available') or live.get('running')
+                or task and task.get('status')!='acknowledged'):
+            raise ValueError('导航仍在运行或交接未结束，保留当前路线')
+        if definition.get('map_id')!=current.get('map_id'):
+            raise ValueError('DemoDay 固定路线需要其已保存地图，请先切换导航地图')
+        if current==definition and view.get('status','').startswith('待开始'):return
+        ident=context['run_id']+':demoday-route'
+        if context['cancelled'].is_set():raise ValueError('DemoDay 已停止，不载入路线')
+        self.route.command('load',ident,current.get('route_id'),expected_definition=current,definition=definition)
+        end=time.monotonic()+5
+        while not context['cancelled'].is_set() and time.monotonic()<end:
+            receipt=self.route.receipt(ident) or {};view=self.route.snapshot().get('route') or {}
+            if receipt.get('status')=='rejected':raise ValueError(receipt.get('reason') or 'DemoDay 路线载入被拒绝')
+            live=(self.client.state().get('route') or {})
+            if (view.get('definition')==definition and view.get('status','').startswith('待开始')
+                    and live.get('route_id')==definition['route_id'] and live.get('state')=='draft'
+                    and not live.get('running')):return
+            if view.get('status','').startswith('编辑被拒绝'):raise ValueError(view['status'])
+            context['cancelled'].wait(.05)
+        raise ValueError('DemoDay 保存路线载入未确认，未启动机构或导航')
+
     def prepare(self,context):
         if self.active:raise ValueError('原导航任务尚未清理')
         scope=context.get('route_scope','competition')
+        if scope=='competition' and context.get('competition_mode')=='demoday' and self.demoday_route is not None:
+            self._prepare_demoday_route(context)
         definition,points,state=self.validate_start_route(scope);previous=state.get('task')
         registration=self.client.register([p['point_id'] for p in points])
         self.scope=scope
@@ -331,7 +361,9 @@ class NavigationSession:
             self.controller.stop_competition_navigation(context['competition_token'])
             if not self.start_requested:self.close();return dict(stopped=True)
             self.clear_requested=True
+            preserve=self.scope=='competition' and self.context.get('competition_mode')=='demoday'
             if self.scope=='t2_test':self.route.command('cancel',self.clear_id,self.route_id,start_request_id=self.start_id)
+            elif preserve:self.route.command('stop',self.clear_id,self.route_id)
             else:self.route.command('clear',self.clear_id)
             end=time.monotonic()+3
             while time.monotonic()<end:
@@ -344,6 +376,14 @@ class NavigationSession:
                 if task.get('status')=='cancelling' and (self.scope!='t2_test' or task.get('mission_id')==own_mission) and not robot['chassis_active']:
                     self.visit=task;self._event('cancelled',control_released=True)
                 t2_done=self.scope=='t2_test' and receipt and receipt['status']=='cancelled' and (not task or task.get('mission_id')!=own_mission or task.get('status')=='acknowledged')
+                if preserve:
+                    live=state.get('route') or {}
+                    if (receipt and receipt['status']=='published' and view.get('definition')==self.prepared_definition
+                            and live.get('route_id')==self.route_id and live.get('state')=='cancelled'
+                            and not live.get('running') and not robot['chassis_active']
+                            and (not task or task.get('status')=='acknowledged')):
+                        self.close();return dict(stopped=True)
+                    time.sleep(.05);continue
                 if t2_done or receipt and receipt['status']=='published' and view.get('status','').removeprefix('T2单独实测；').startswith('已取消'):
                     self.close();return dict(stopped=True)
                 time.sleep(.05)
