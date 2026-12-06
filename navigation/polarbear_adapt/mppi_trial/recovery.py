@@ -2,6 +2,8 @@
 import math
 import numpy as np
 
+LIVE_PREFIX_DISTANCE=.6
+
 RECOVERABLE=frozenset(('map_sweep_blocked','odom_sweep_blocked','map_footprint_blocked',
  'odom_footprint_blocked','goal_blocked','replan_blocked','terminal_sweep_blocked',
  'path_withdrawn','no_current_path','escape_new_obstacle','escape_deeper_overlap',
@@ -41,7 +43,7 @@ class RecoveryWindow:
         self.global_updates.add(revisions[0]);self.local_updates.add(revisions[1])
         return (now-self.since>=.35 and len(self.global_updates)>=2 and len(self.local_updates)>=2)
 
-def upcoming_route(route,radius,distance=.6):
+def upcoming_route(route,radius,distance=LIVE_PREFIX_DISTANCE):
     route=np.asarray(route,float);result=[route[0].copy()];left=distance
     for target in route[1:]:
         prior=result[-1];yaw=math.atan2(math.sin(target[2]-prior[2]),math.cos(target[2]-prior[2]))

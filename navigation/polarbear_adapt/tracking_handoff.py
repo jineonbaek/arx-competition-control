@@ -10,7 +10,7 @@ def live_prefix(route,map_pose,odom_pose,global_grid,local_grid,vias):
     try:index,projection=projected_progress(bounded,np.asarray(map_pose))
     except OffPath as exc:raise ValueError("replan_blocked accepted_path_off_track "+str(exc)) from exc
     tail=np.vstack((map_pose,projection,bounded[index+1:]))
-    prefix=upcoming_route(tail,global_grid.radius,distance=.6)
+    prefix=upcoming_route(tail,global_grid.radius)
     yaw=map_pose[2]-odom_pose[2];c,s=np.cos(yaw),np.sin(yaw)
     local=prefix.copy();local[:,:2]=(prefix[:,:2]-map_pose[:2])@np.array([[c,-s],[s,c]])+odom_pose[:2];local[:,2]-=yaw
     proofs=[]

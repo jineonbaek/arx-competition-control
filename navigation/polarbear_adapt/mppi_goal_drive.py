@@ -30,7 +30,7 @@ from follow_preview import fresh
 from path_audit import heading
 from mppi_trial.path_retention import safe_suffix
 from mppi_trial.path_sampling import sampled_route
-from mppi_trial.recovery import recoverable, RecoveryWindow, upcoming_route, input_unavailable, InputRecoveryWindow
+from mppi_trial.recovery import recoverable, RecoveryWindow, upcoming_route, input_unavailable, InputRecoveryWindow,LIVE_PREFIX_DISTANCE
 from mission_route import path_covers_vias
 from via_tracking import controller_route
 from tracking_handoff import live_prefix
@@ -39,6 +39,7 @@ from async_path_audit import AsyncAuditor, NonblockingGrid, AuditPending
 from executor_tf import TFReceiver
 from retained_goal import RetainedGoal,recovery_kind
 from recovery_budget import paused_budget,charged_motion,require_execution_budget
+from continuous_track import projected_progress,OffPath
 
 
 class MppiDriver(RetainedGoal,Driver):
@@ -166,6 +167,26 @@ class MppiDriver(RetainedGoal,Driver):
         if frame in self.grids and hasattr(self,'path_auditor'):
             stamp,grid=self.grids[frame]
             self.grids[frame]=(stamp,NonblockingGrid(grid,self.path_auditor,frame,lambda:self.seq))
+
+    def goal_occupancy_required(self,pose):
+        route=self.waypoints.route
+        ordinary=(route.running and route.target_index is not None
+            and route.points[route.target_index]['type']=='stop' and not route.required_task_ids())
+        return not ordinary or np.linalg.norm(self.target[:2]-pose[:2])<=LIVE_PREFIX_DISTANCE
+
+    def candidate_audit_paths(self,route):
+        try:pose,_,_=self.motion_poses()
+        except ValueError:return super().candidate_audit_paths(route)
+        grid=self.grids['map'][1]
+        if not self.goal_occupancy_required(pose) and grid.inspect(self.target)['first_cell'] is not None:
+            # A remote occupied stop cannot veto the safe local corridor. Each
+            # output still proves the live prefix and both full command sweeps.
+            bounded=controller_route(route,self.waypoints.route.vias())
+            try:index,projection=projected_progress(bounded,pose)
+            except OffPath:return super().candidate_audit_paths(route)
+            prefix=upcoming_route(np.vstack((pose,projection,bounded[index+1:])),grid.radius)
+            return prefix[-1:],prefix
+        return super().candidate_audit_paths(route)
 
     def retry_audit_path(self):
         tick=time.monotonic()
@@ -357,7 +378,7 @@ class MppiDriver(RetainedGoal,Driver):
                         local=prefix.copy();local[:,:2]=(prefix[:,:2]-pose[:2])@np.array([[c,-s],[s,c]])+odom[:2]
                         local[:,2]-=yaw
                         safe=(stationary
-                              and not global_grid.along(self.route)['first']
+                              and not global_grid.along(self.candidate_audit_paths(self.route)[1])['first']
                               and not global_grid.along([pose,self.route[0]])['first']
                               and not local_grid.along(local)['first'])
                         revisions=tuple(m.sec*1000000000+m.nanosec for m,_ in (self.grids['map'],self.grids['odom']))

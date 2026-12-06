@@ -177,18 +177,24 @@ class Driver(AxisTrial):
         route=np.array([planar(p.pose) for p in m.poses])
         if not np.isfinite(route).all() or np.linalg.norm(route[-1,:2]-self.target[:2])>=.06:
             return
-        # Smac may finish at a lattice heading. Sweep from it to the arrow pose.
-        terminal = np.vstack((route[-1], self.target))
         if 'map' not in self.grids:
             return
+        route = np.vstack((route, self.target))
+        terminal,audit_route=self.candidate_audit_paths(route)
         if self.grids['map'][1].along(terminal)['first']:
             self.cancel('terminal_sweep_blocked')
             return
-        route = np.vstack((route, self.target))
-        if self.grids['map'][1].along(route)['first']:
+        if self.grids['map'][1].along(audit_route)['first']:
             self.cancel('replan_blocked')
             return
         self.route=route;self.route_time=t
+
+    def candidate_audit_paths(self,route):
+        # Smac may finish at a lattice heading. Sweep to the exact arrow pose.
+        return route[-2:],route
+
+    def goal_occupancy_required(self,pose):
+        return True
 
     def receive_dual_origin_health(self, msg):
         self.dual_origin_health = time.monotonic() if msg.data else None
@@ -205,7 +211,7 @@ class Driver(AxisTrial):
         if occupancy:
             for f,p in poses.items():
                 if self.grids[f][1].inspect(p)['first_cell']:raise ValueError(f+'_footprint_blocked')
-            if self.grids['map'][1].inspect(self.target)['first_cell']:raise ValueError('goal_blocked')
+            if self.goal_occupancy_required(mp) and self.grids['map'][1].inspect(self.target)['first_cell']:raise ValueError('goal_blocked')
         if self.watch_slam:
             # Compose map->base with inverse(odom->base) to isolate SLAM correction.
             yaw = angle(poses['map'][2] - poses['odom'][2])
