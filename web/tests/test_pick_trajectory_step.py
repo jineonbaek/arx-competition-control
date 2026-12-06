@@ -70,6 +70,20 @@ class PickTrajectoryTests(unittest.TestCase):
             PickTrajectoryStep(self.c,self.token,self.monitor,self.plan,preflight=lambda *_:True)
         self.assertEqual(self.adapter.calls,[])
 
+    def test_demoday_preparation_is_bound_to_the_exact_driver_epoch(self):
+        from unittest.mock import Mock
+        prepare=Mock(return_value=(dict(self.plan,reference_policy='demoday_tracking'),dict(self.state)))
+        self.execution.prepare_trajectory=prepare
+        self.feedback(10.)
+        self.assertEqual(self.execution.start()['status'],'awaiting_trajectory')
+        prepare.assert_called_once_with(self.plan)
+        self.assertEqual(self.adapter.calls[0][1]['reference_policy'],'demoday_tracking')
+        self.assertFalse(any(c[0]=='arm' for c in self.adapter.calls))
+        self.setUp();self.feedback(10.)
+        self.execution.prepare_trajectory=lambda plan:(plan,dict(self.state,command_epoch=3))
+        self.assertTrue(self.execution.start()['stop_required'])
+        self.assertFalse(any(c[0]=='trajectory' for c in self.adapter.calls))
+
     def test_reference_end_does_not_hide_underreach(self):
         self.launch()
         self.state['status']='reference_complete'

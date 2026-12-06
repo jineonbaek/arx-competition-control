@@ -55,6 +55,16 @@ class TrajectoryTransportTests(unittest.TestCase):
             with self.assertRaises(Rejected):self.adapter.trajectory_start('right',self.plan,self.state)
         self.assertEqual(self.sent,[])
 
+    def test_demoday_reference_policy_is_explicit_and_right_arm_only(self):
+        plan=dict(self.plan,reference_policy='demoday_tracking')
+        _,confirm=self.adapter.trajectory_start('right',plan,self.state);confirm()
+        self.assertEqual(self.sent[-1]['reference_policy'],'demoday_tracking')
+        self.adapter.update_trajectory('left',self.state)
+        with self.assertRaises(Rejected):self.adapter.trajectory_start('left',plan,self.state)
+        with self.assertRaises(Rejected):
+            self.adapter.trajectory_start('right',dict(plan,reference_policy='disable_checks'),self.state)
+        self.assertEqual(len(self.sent),1)
+
     def test_invalid_input_and_policy_never_publish(self):
         for field,value in [('interpolation','linear'),('time_from_start_s',[0,0]),
                             ('joint_waypoints_rad',[[0.]*6,[float('nan')]*6]),

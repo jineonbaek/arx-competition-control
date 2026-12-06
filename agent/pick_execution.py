@@ -88,7 +88,7 @@ class PickTrajectoryStep(PickCloseStep):
     Preflight is supplied by the deterministic planner, never by Agent arguments.
     It must recheck scene validity, unchanged lift/base, TCP version and clearance.
     """
-    def __init__(self,controller,token,monitor,plan,*,preflight):
+    def __init__(self,controller,token,monitor,plan,*,preflight,prepare_trajectory=None):
         import copy
         import numpy as np
         from scipy.spatial.transform import Rotation
@@ -107,6 +107,7 @@ class PickTrajectoryStep(PickCloseStep):
         except (KeyError,TypeError,IndexError) as error:
             raise ValueError('Insertion trajectory endpoint required') from error
         self.preflight=preflight
+        self.prepare_trajectory=prepare_trajectory
         self.started=False
         self.reference_complete=False
 
@@ -119,11 +120,16 @@ class PickTrajectoryStep(PickCloseStep):
             if self.started or self.monitor.failure:raise ValueError('Insertion cannot be replayed or resumed')
             self.started=True
             try:
-                self.controller.start_trajectory('right',self.plan,self.token,preflight=self.preflight)
+                plan=self.plan;options={}
+                if self.prepare_trajectory is not None:
+                    plan,driver=self.prepare_trajectory(plan)
+                    options['expected_driver']=driver
+                self.controller.start_trajectory('right',plan,self.token,preflight=self.preflight,**options)
                 return dict(status='awaiting_trajectory',close_permitted=False,
                             stop_required=False,grasp_confirmed=False)
             except Exception as error:
                 self.controller.log('前伸轨迹未完成确认：'+str(error),'warning')
+                if self.prepare_trajectory is not None:self.monitor.failure_detail='DemoDay 轨迹启动失败：'+str(error)
                 return self._stop(self.monitor.abort('execution_unknown'))
 
     def cancel(self):

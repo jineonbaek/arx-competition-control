@@ -63,7 +63,7 @@ def retained_reference_path(nominal,held_reference,actual):
     if np.max(abs(offset))>np.radians(2.):raise ValueError('Measured loaded reference offset exceeds 2deg')
     return nominal+offset
 
-def loaded_trajectory_plan(plan,actual,driver,limits_deg):
+def loaded_trajectory_plan(plan,actual,driver,limits_deg,*,max_offset_deg=2.):
     """Anchor a checked joint curve at the reference already supporting the load.
 
     A constant shift leaves joint velocities/accelerations unchanged. The caller
@@ -73,13 +73,14 @@ def loaded_trajectory_plan(plan,actual,driver,limits_deg):
     points=np.asarray(plan['joint_waypoints_rad'],float)
     actual=np.asarray(actual,float);held=np.asarray(driver.get('joint_reference_rad'),float)
     limits=np.radians(np.asarray(limits_deg,float))
-    if (points.ndim!=2 or points.shape[1]!=6 or len(points)<2
+    if (not np.isfinite(max_offset_deg) or not 0<max_offset_deg<=10.
+            or points.ndim!=2 or points.shape[1]!=6 or len(points)<2
             or actual.shape!=(6,) or held.shape!=(6,) or limits.shape!=(6,2)
             or not np.isfinite(np.r_[points.ravel(),actual,held,limits.ravel()]).all()):
         raise ValueError('Loaded trajectory reference unavailable or invalid')
     offset=held-points[0]
-    if max(np.max(abs(held-actual)),np.max(abs(offset)))>np.radians(2.)+1e-12:
-        raise ValueError('Loaded trajectory reference exceeds 2deg bound')
+    if max(np.max(abs(held-actual)),np.max(abs(offset)))>np.radians(max_offset_deg)+1e-12:
+        raise ValueError(f'Loaded trajectory reference exceeds {max_offset_deg:g}deg bound')
     commands=points+offset;commands[0]=held
     if np.any(commands<limits[:,0]) or np.any(commands>limits[:,1]):
         raise ValueError('Loaded trajectory reference outside joint limits')

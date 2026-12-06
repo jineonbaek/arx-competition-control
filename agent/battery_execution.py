@@ -21,7 +21,7 @@ def _trajectory(points,reach,limits,*,tcp_position):
                 joint_waypoints_rad=path.q.tolist())
 
 
-def prepare_step(operation,plan,controller,token,*,policies,pick_setup,preflight):
+def prepare_step(operation,plan,controller,token,*,policies,pick_setup,preflight,demoday=False,record_handoff=None):
     """Bind a locally verified plan to Controller; construction sends no command.
 
     preflight(operation, frozen_plan, snapshot, now) must check the evidence version,
@@ -137,5 +137,14 @@ def prepare_step(operation,plan,controller,token,*,policies,pick_setup,preflight
         trajectory=_trajectory(points,reach,setup['timing_limits'],
             tcp_position=lambda angles:(model.wrist_transform(angles,plan['lift_rad'])@tcp)[:3,3])
         cls=ApproachTrajectoryStep if approach else PickTrajectoryStep
-        step=cls(controller,token,monitor,trajectory,preflight=guard)
+        options={}
+        if demoday:
+            from .demoday_trajectory import prepare_trajectory
+            def prepare_reference(path):
+                def record(data):
+                    controller.log('DemoDay 轨迹衔接：'+json.dumps(data,ensure_ascii=False))
+                    if record_handoff is not None:record_handoff(data)
+                return prepare_trajectory(controller,path,timing_limits=setup['timing_limits'],tcp=tcp,record=record)
+            options['prepare_trajectory']=prepare_reference
+        step=cls(controller,token,monitor,trajectory,preflight=guard,**options)
     return OpenThenApproachStep(step,start,close_at_target=direct) if (direct or approach and correction is None) else step

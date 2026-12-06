@@ -299,7 +299,10 @@ class RosAdapter:
                 or any(state[k]!=expected.get(k) for k in ('driver_instance','command_epoch'))):
             raise Rejected('轨迹驱动未就绪、状态过期或已变化')
         plan=copy.deepcopy(plan)
-        if (not isinstance(plan,dict) or set(plan)!={'interpolation','time_from_start_s','joint_waypoints_rad'}
+        extra={'reference_policy'} if isinstance(plan,dict) and 'reference_policy' in plan else set()
+        if extra and (side!='right' or plan['reference_policy']!='demoday_tracking'):
+            raise Rejected('无效 DemoDay 轨迹衔接策略')
+        if (not isinstance(plan,dict) or set(plan)!={'interpolation','time_from_start_s','joint_waypoints_rad'}|extra
                 or plan['interpolation']!='segment_quintic_scalar'):
             raise Rejected('轨迹格式无效')
         times,points=plan['time_from_start_s'],plan['joint_waypoints_rad']

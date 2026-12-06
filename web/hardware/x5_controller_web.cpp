@@ -165,6 +165,8 @@ int main(int argc,char** argv) {
           if(request.at("command_epoch")!=command_epoch)throw std::invalid_argument("Stale command epoch");
           if(!healthy||!monitor.fresh()||joint_active)throw std::invalid_argument("Arm not ready or manual motion active");
           if(current_mode!=5)throw std::invalid_argument("Loaded trajectory requires existing position hold");
+          if(request.contains("reference_policy")&&side!="right")
+            throw std::invalid_argument("DemoDay reference policy is right-arm only");
           auto actual=arm->getJointPositons();
           // Preserve the already-issued load-supporting reference, including
           // its servo deflection. Never reset to measured joints at handoff.

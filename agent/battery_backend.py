@@ -283,7 +283,9 @@ class BatteryControllerBackend:
                             arm_policy=self.policies['coarse']['arm_policy'],
                             timing_limits=self.pick_setup['timing_limits'],wrist_from_tool=self.pick_setup['T_wrist_from_tool'])
                     return prepare_step(operation,arguments['plan'],self.controller,self.token,
-                        policies=self.policies,pick_setup=self.pick_setup,preflight=self.preflight)
+                        policies=self.policies,pick_setup=self.pick_setup,preflight=self.preflight,
+                        **(dict(demoday=True,record_handoff=lambda data:self.store.event('demoday_trajectory_handoff',data))
+                           if self.store.state.get('battery_task_settings',{}).get('pickup_flow')=='demoday' else {}))
                 step=make_step()
                 if self.store.state.get('battery_task_settings',{}).get('vision_mode')=='plan_f':
                     step=FeedbackWaitStep(step,self.controller,self.token,self.policies['pick'],operation,make_step)

@@ -46,11 +46,17 @@ public:
     auto points=message.at("joint_waypoints_rad").get<std::vector<std::vector<double>>>();
     if(reference.size()!=6||actual.size()!=7||points.empty()||points.front().size()!=6)
       throw std::invalid_argument("Loaded trajectory reference unavailable");
+    const auto policy=message.value("reference_policy",std::string{});
+    if(!policy.empty()&&policy!="demoday_tracking")throw std::invalid_argument("Invalid reference policy");
+    const double tracking=(policy=="demoday_tracking"?policy_.tracking_tolerance_deg:2.)*M_PI/180;
     for(size_t j=0;j<6;++j) {
       if(!std::isfinite(reference[j])||!std::isfinite(actual[j])||!std::isfinite(points.front()[j])||
-         std::abs(reference[j]-actual[j])>2.*M_PI/180+1e-12||
+         std::abs(reference[j]-actual[j])>tracking+1e-12||
          std::abs(points.front()[j]-reference[j])>2.*M_PI/180+1e-12)
-        throw std::invalid_argument("Trajectory must continue the retained load reference");
+        throw std::invalid_argument("Trajectory must continue the retained load reference: J"+std::to_string(j+1)+
+          " actual_gap_deg="+std::to_string(std::abs(reference[j]-actual[j])*180/M_PI)+
+          " tracking_limit_deg="+std::to_string(tracking*180/M_PI)+
+          " start_gap_deg="+std::to_string(std::abs(points.front()[j]-reference[j])*180/M_PI));
     }
     // Existing nominal callers describe a curve starting at measured joints;
     // already-compensated callers start at the held reference. Anchor either

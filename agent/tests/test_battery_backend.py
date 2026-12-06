@@ -47,6 +47,16 @@ class BackendTests(unittest.TestCase):
             self.assertEqual(recovered.invoke(self.op,self.payload,self.request)['status'],'completed')
             prepare.assert_called_once()
         self.assertEqual(self.step.calls,['start'])
+
+    def test_only_demoday_store_settings_enable_reference_binding(self):
+        for flow in ('demoday','competition_fast','stable'):
+            with self.subTest(flow=flow):
+                self.setUp()
+                self.store.state['battery_task_settings']={'pickup_flow':flow}
+                with patch('agent.battery_backend.prepare_step',return_value=self.step) as prepare:
+                    self.start();self.assertTrue(self.step.seen.wait(1))
+                    self.assertEqual(prepare.call_args.kwargs.get('demoday',False),flow=='demoday')
+                    self.step.finish.set();self.assertTrue(self.b.entries[self.request].wait(1))
     def test_uncertain_journal_never_prepares_or_replays(self):
         with patch('agent.battery_backend.prepare_step',return_value=self.step) as prepare:
             self.start();self.assertTrue(self.step.seen.wait(1))

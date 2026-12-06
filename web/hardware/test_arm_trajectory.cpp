@@ -44,6 +44,23 @@ int main(int argc,char** argv){
      try{t.start_held(x,std::vector<double>(7,0),held,0.);}catch(...){rejected=true;}
      assert(rejected&&!t.active());}
     {auto manual=limits;manual.max_delta_deg=5.7;auto relaxed=policy;relaxed.tracking_tolerance_deg=10.;
+     // Demo Day keeps the exact held command across the observed J6 deflection.
+     {auto x=p;auto actual=std::vector<double>(7,0),held=std::vector<double>(6,0);
+      held[5]=3.7226*M_PI/180.;x["joint_waypoints_rad"][0]=held;
+      ArmTrajectory legacy(manual,relaxed);bool rejected=false;
+      try{legacy.start_held(x,actual,held,0.);}catch(...){rejected=true;}
+      assert(rejected&&!legacy.active());
+      x["reference_policy"]="demoday_tracking";
+      ArmTrajectory demo(manual,relaxed);assert(demo.start_held(x,actual,held,0.)==held);
+      assert(demo.tick(0.,actual,true)==held);}
+     for(bool bad_start:{false,true}){
+      auto x=p;auto actual=std::vector<double>(7,0),held=std::vector<double>(6,0);
+      held[5]=(bad_start?3.7226:10.1)*M_PI/180.;x["joint_waypoints_rad"][0]=held;
+      if(bad_start)x["joint_waypoints_rad"][0][5]=0.;
+      x["reference_policy"]="demoday_tracking";
+      ArmTrajectory demo(manual,relaxed);bool rejected=false;
+      try{demo.start_held(x,actual,held,0.);}catch(...){rejected=true;}
+      assert(rejected&&!demo.active());}
      for(double degrees:{9.,11.}){ArmTrajectory t(manual,relaxed);t.start(p,std::vector<double>(7,0),0);
        auto actual=std::vector<double>(7,0);actual[0]=degrees*M_PI/180;
        auto q=t.tick(.01,actual,true);
