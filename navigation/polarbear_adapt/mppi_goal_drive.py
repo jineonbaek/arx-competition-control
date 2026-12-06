@@ -106,16 +106,16 @@ class MppiDriver(RetainedGoal,Driver):
         for _ in range(16):
             if time.monotonic()>=deadline or not rclpy.ok():break
             rclpy.spin_once(self,timeout_sec=0.)
-        self.refresh_inputs(include_grids=True)
+        self.refresh_inputs(include_geometry=True)
 
-    def refresh_inputs(self,include_grids=False):
+    def refresh_inputs(self,include_geometry=False):
         receiver=getattr(self,'tf_receiver',None)
         samples={} if receiver is None else getattr(receiver,'input_snapshot',lambda:{})()
         if not hasattr(self,'received_inputs'):self.received_inputs={}
         for key,(received,msg) in samples.items():
             if received<=self.received_inputs.get(key,-math.inf):continue
-            # Apply maps at the spin boundary, never halfway through a command proof.
-            if key in ('map','odom_grid') and not include_grids:continue
+            # Promote the geometry batch at spin boundaries; keep one source through each proof.
+            if key in ('pose','map','odom_grid') and not include_geometry:continue
             if key=='pose':self.receive_chassis_snapshot(msg)
             elif key in ('map','odom_grid'):self.grid(msg,'map' if key=='map' else 'odom')
             elif key=='odom':
@@ -124,10 +124,6 @@ class MppiDriver(RetainedGoal,Driver):
                     self.sensor[topic]=stamp;self.sensor_received[topic]=received
             else:self.mppi_received[key]=(received,msg)
             self.received_inputs[key]=received
-
-    def motion_poses(self):
-        self.refresh_inputs()
-        return super().motion_poses()
 
     def stale_inputs(self):
         self.refresh_inputs()

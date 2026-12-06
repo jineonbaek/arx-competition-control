@@ -1,6 +1,7 @@
 """Bounded background audits using the unchanged continuous footprint checker."""
 from collections import OrderedDict,Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 import hashlib,math,time
 import numpy as np
 from path_audit import AuditGrid,_convex_hull
@@ -74,13 +75,15 @@ def run_audit(snapshot,route):
 class AsyncAuditor:
     """Called by one ROS thread. Worker only reads its own numpy snapshots."""
     def __init__(self):
-        self.executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix='path-audit')
+        # Spawn avoids inheriting DDS threads and isolates geometry from the control GIL.
+        self.executor=ProcessPoolExecutor(max_workers=1,mp_context=get_context('spawn'))
+        self.executor.submit(time.monotonic)
         self.running=None;self.next=None;self.cache=OrderedDict();self.owner=None;self.closed=False
         self.counts=Counter();self.last_invalidation=None;self.worker_started=0.
     @property
     def pending_count(self):return int(self.running is not None)+int(self.next is not None)
     def diagnostic(self):
-        return dict(self.counts,pending=self.pending_count,cache_entries=len(self.cache),worker_age_ms=0. if self.running is None else (time.monotonic()-self.worker_started)*1000,last_invalidation=self.last_invalidation)
+        return dict(self.counts,pending=self.pending_count,cache_entries=len(self.cache),worker_age_ms=0. if self.running is None else (time.monotonic()-self.worker_started)*1000,worker_done=self.running is not None and self.running[1].done(),last_invalidation=self.last_invalidation)
     def close(self):
         self.closed=True;self.next=None;self.cache.clear()
         self.executor.shutdown(wait=False,cancel_futures=True)

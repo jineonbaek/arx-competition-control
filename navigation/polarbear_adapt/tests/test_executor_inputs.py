@@ -1,5 +1,6 @@
 """Fresh independent reception must survive a busy main callback queue."""
 import time,unittest
+from unittest.mock import patch
 from types import SimpleNamespace as NS
 import numpy as np
 from geometry_msgs.msg import Pose,PoseArray,TwistStamped
@@ -25,27 +26,36 @@ class Inputs(MppiDriver):
 
 
 class ExecutorInputs(unittest.TestCase):
+ def promote(self,n):
+  with patch('axis_trial.AxisTrial.spin'),patch('mppi_goal_drive.rclpy.ok',return_value=False):n.spin(.01)
+
  def test_fresh_source_replaces_expired_main_queue_copy(self):
   n=Inputs();Driver.receive_chassis_snapshot(n,n.pose_message(18.8))
   n.samples={'pose':(10.,n.pose_message(19.8))}
+  self.promote(n)
   self.assertAlmostEqual(n.motion_poses()[2],19.8)
 
  def test_expired_or_future_independent_source_is_still_rejected(self):
   for source in (18.999,20.01):
    n=Inputs();n.samples={'pose':(10.,n.pose_message(source))}
+   self.promote(n)
    with self.assertRaisesRegex(ValueError,'motion_pose_stale_or_invalid'):n.motion_poses()
 
  def test_invalid_source_withdraws_and_old_frame_cannot_revive(self):
-  n=Inputs();n.samples={'pose':(10.,n.pose_message(19.8))};n.motion_poses()
+  n=Inputs();n.samples={'pose':(10.,n.pose_message(19.8))};self.promote(n);n.motion_poses()
   invalid=n.pose_message(19.9);invalid.poses=[];n.samples={'pose':(10.1,invalid)}
+  self.promote(n)
   with self.assertRaisesRegex(ValueError,'motion_pose_stale_or_invalid'):n.motion_poses()
   n.samples={'pose':(10.2,n.pose_message(19.8))}
+  self.promote(n)
   with self.assertRaisesRegex(ValueError,'motion_pose_stale_or_invalid'):n.motion_poses()
-  n.samples={'pose':(10.3,n.pose_message(19.9))};self.assertAlmostEqual(n.motion_poses()[2],19.9)
+  n.samples={'pose':(10.3,n.pose_message(19.9))};self.promote(n);self.assertAlmostEqual(n.motion_poses()[2],19.9)
 
  def test_final_proof_keeps_same_source_requirement(self):
-  n=Inputs();n.samples={'pose':(10.,n.pose_message(19.8))};source=n.motion_poses()[2]
+  n=Inputs();n.samples={'pose':(10.,n.pose_message(19.8))};self.promote(n);source=n.motion_poses()[2]
   n.samples={'pose':(10.1,n.pose_message(19.9))}
+  n.refresh_inputs();n.validate_motion_proof(source)
+  self.promote(n)
   with self.assertRaisesRegex(ValueError,'motion_pose_changed_during_proof'):n.validate_motion_proof(source)
 
  def test_receipt_times_and_source_stamps_are_not_refreshed_by_consumption(self):
@@ -65,7 +75,7 @@ class ExecutorInputs(unittest.TestCase):
    m=OccupancyGrid();m.header.frame_id=frame;m.header.stamp=Time(nanoseconds=19_800_000_000).to_msg()
    m.info.width=m.info.height=3;m.info.resolution=1.;m.info.origin.orientation.w=1.;m.data=[0]*9;m.data[4]=100
    n.samples['map' if frame=='map' else 'odom_grid']=(10.,m)
-  n.refresh_inputs(include_grids=True)
+  n.refresh_inputs(include_geometry=True)
   for frame in ('map','odom'):
    stamp,grid=n.grids[frame];self.assertEqual(stamp,n.samples['map' if frame=='map' else 'odom_grid'][1].header.stamp)
    self.assertEqual(grid.inspect([1.5,1.5,0.])['lethal'],1)
@@ -73,10 +83,10 @@ class ExecutorInputs(unittest.TestCase):
  def test_map_replacement_waits_for_spin_boundary(self):
   n=Inputs();m=OccupancyGrid();m.header.frame_id='map';m.header.stamp=Time(nanoseconds=19_800_000_000).to_msg()
   m.info.width=m.info.height=3;m.info.resolution=1.;m.info.origin.orientation.w=1.;m.data=[0]*9
-  n.samples={'map':(10.,m)};n.refresh_inputs(include_grids=True);before=n.grids['map']
+  n.samples={'map':(10.,m)};n.refresh_inputs(include_geometry=True);before=n.grids['map']
   newer=OccupancyGrid();newer.header=m.header;newer.info=m.info;newer.data=[100]*9
   n.samples={'map':(10.1,newer)};n.refresh_inputs();self.assertIs(n.grids['map'],before)
-  n.refresh_inputs(include_grids=True);self.assertEqual(n.grids['map'][1].inspect([1.5,1.5,0.])['lethal'],1)
+  n.refresh_inputs(include_geometry=True);self.assertEqual(n.grids['map'][1].inspect([1.5,1.5,0.])['lethal'],1)
 
  def test_ros_reception_advances_without_spinning_main_node_and_still_expires(self):
   import rclpy
@@ -101,6 +111,7 @@ class ExecutorInputs(unittest.TestCase):
     msg=n.pose_message(producer.get_clock().now().nanoseconds/1e9)
     pub.publish(msg);time.sleep(.04)
    self.assertIsNone(n.pose_snapshot)
+   self.promote(n)
    source=n.motion_poses()[2]
    self.assertLess(producer.get_clock().now().nanoseconds/1e9-source,.3)
    time.sleep(1.05)
