@@ -18,7 +18,7 @@ def temporary_input(error):
 
 class RouteStarter:
  def __init__(self,waypoints):
-  self.w=waypoints;self.pending=None;self.console_epoch=None
+  self.w=waypoints;self.pending=None;self.console_epoch=None;self.demoday=False
  def cancel(self,reason=None):
   had=self.pending is not None;self.pending=None
   if had and reason:self.w.show('启动等待已取消：'+reason)
@@ -28,6 +28,7 @@ class RouteStarter:
   console=w.runtime.console();epoch=console.get('command_epoch')
   if expected_epoch is not None and epoch!=expected_epoch:raise ValueError('控制指令已改变，请重新开始')
   self.console_epoch=epoch
+  self.demoday=console.get('competition_mode')=='demoday'
   if not console['execution_enabled']:raise ValueError('执行已关闭，已撤销启动请求')
   if (console.get('chassis_scheduler') or {}).get('maintenance'):raise ValueError('底盘处于维护测试，已撤销启动请求')
   if not console['body']['fresh'] or console.get('chassis_active'):raise ValueError('底盘反馈未就绪或尚未停止')
@@ -38,7 +39,7 @@ class RouteStarter:
   competition=bool(os.getenv('ARX_ADAPT_RUN') and (Path(os.environ['ARX_ADAPT_RUN'])/'competition-map').is_file())
   # Preserve the draft if validation or dispatch fails before a target is accepted.
   definition=w.route.definition()
-  try:w.dispatch(w.route.start(w.hub.available_points(),pose=poses[0],direct_start=competition))
+  try:w.dispatch(w.route.start(w.hub.available_points(),pose=poses[0],direct_start=competition,demoday=self.demoday))
   except Exception:
    if w.driver.target is None:w.route.running=False;w.route.load(definition)
    raise

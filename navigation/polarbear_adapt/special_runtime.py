@@ -165,10 +165,11 @@ def run_special(n):
         oriented=task or test_point=='point_2'
         control_point=dict(points[-1],type='task',point_id='point_2') if test_point=='point_2' else points[-1]
         arrival=n.waypoints.runtime.t2_policy(control_point) if oriented and control_point.get('point_id')=='point_2' else None
+        demoday=getattr(n.waypoints.route,'demoday',False) and not test_point
         if oriented:
-            chain=(ThroughTaskChain(mp,od,points[:-1]+[control_point],arrival_policy=arrival) if len(points)>1 else TaskApproach(mp,od,[control_point],arrival_policy=arrival))
+            chain=(ThroughTaskChain if len(points)>1 else TaskApproach)(mp,od,points[:-1]+[control_point],arrival_policy=arrival,demoday=demoday)
         elif test_point:chain=(ThroughTestChain if len(points)>1 else SlowTestChain)(mp,od,points)
-        else:chain=StraightChain(mp,od,points,continuous=True,terminal_precision=False)
+        else:chain=StraightChain(mp,od,points,continuous=True,terminal_precision=False,demoday=demoday)
         review=TaskStopReview(control_point,arrival_policy=arrival) if oriented else None
         chain.previous_sample=(source,mp.copy(),od.copy())
         session=dict(terminal_forward=None,epoch=epoch,task=task,oriented=oriented,control_point=control_point,points=points,test_point=test_point,chain=chain,review=review,stage='approach')
@@ -184,7 +185,7 @@ def run_special(n):
     if not task and not test_point:chain.reset_start_assist()
     prior=np.zeros(3);last_source=source;last_tick=time.monotonic();stop=None;stop_stamp=None;stop_started=0.
     progress_pose=od.copy();progress_at=last_tick
-    n.status('task_direct_running' if task else 'test_task_direct_running' if test_point else 'special_straight_running');n.waypoints.show((f'测试任务点：慢速SDK上限{SLOW_SDK:g}，T1后退／T2不后退，忽略代价地图' if test_point else f'任务点直线末段：慢速SDK上限{SLOW_SDK:g}，位置与方向闭环，忽略代价地图' if task else '特殊直线段：忽略代价地图，保留急停/定位保护'))
+    n.status('task_direct_running' if task else 'test_task_direct_running' if test_point else 'special_straight_running');n.waypoints.show((f'测试任务点：慢速SDK上限{SLOW_SDK:g}，T1后退／T2不后退，忽略代价地图' if test_point else f'任务点直线末段：平移SDK上限{chain.slow_xy:g}，位置与方向闭环，忽略代价地图' if task else '特殊直线段：忽略代价地图，保留急停/定位保护'))
     def brake():
         if n.active:n.brake()
     def recover():

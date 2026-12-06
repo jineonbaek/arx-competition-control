@@ -1,9 +1,26 @@
 import unittest
 import numpy as np
 from task_approach import TaskApproach,TaskStopReview
+from mppi_trial.speed_profile import cap_sdk
 
 def point(which='point_1'):return dict(id='t',type='task',point_id=which,pose=[.2,0,.3])
 class OrientedTask(unittest.TestCase):
+ def test_demoday_can_approach_above_slow_limit_without_changing_other_routes(self):
+  for which in ('point_1','point_2'):
+   p=point(which);p['pose']=[2.,0.,0.]
+   for demoday,expected in ((False,.225),(True,.50)):
+    with self.subTest(which=which,demoday=demoday):
+     c=TaskApproach([0,0,0],[0,0,0],[p],demoday=demoday)
+     cmd=(0.,0.,0.)
+     for i in range(6):
+      stamp=10.+i*.1
+      cmd=c.step([0,0,0],[0,0,0],stamp,stamp,.1,cmd).command
+     self.assertAlmostEqual(np.linalg.norm(cmd[:2]),expected)
+ def test_demoday_cruise_and_slow_translation_share_half_sdk_limit(self):
+  for mode,legacy in (('normal',.60),('slow',.225)):
+   self.assertAlmostEqual(np.linalg.norm(cap_sdk((.6,.4,.7),mode,demoday=True)[:2]),.50)
+   self.assertAlmostEqual(np.linalg.norm(cap_sdk((.6,.4,.7),mode)[:2]),legacy)
+   self.assertEqual(cap_sdk((.6,.4,.7),mode,demoday=True)[2],legacy)
  def test_position_reached_but_wrong_heading_rotates_before_completion(self):
   c=TaskApproach([0,0,0],[0,0,0],[point()])
   v=c.step([.2,0,0],[.2,0,0],10.,10.,.1,[0,0,0])

@@ -16,14 +16,15 @@ def valid_batch(msg,now_ns):
  return 0<=now_ns-stamp<=MOTION_MAX_AGE_NS
 
 class ReturnControl:
- def __init__(self,goal):
+ def __init__(self,goal,*,demoday=False):
   self.point=dict(id='t2-timeout-return',type='task',point_id='point_2',pose=list(goal));self.policy=T2Arrival(goal);self.chain=None;self.review=TaskStopReview(self.point,self.policy);self.previous=np.zeros(3);self.source=None;self.stop=None
+  self.demoday=demoday
  def update(self,msg,now):
   if not valid_batch(msg,int(now*1e9)):
    self.chain=None;self.stop=None;self.source=None;self.previous=np.zeros(3);return dict(status='waiting',command=[0.,0.,0.],reason='等待新鲜权威车位')
   mp,od=(np.asarray(planar(p),float) for p in msg.poses);source=msg.header.stamp.sec+msg.header.stamp.nanosec/1e9
   if self.chain is None:
-   self.chain=TaskApproach(mp,od,[self.point],arrival_policy=self.policy);self.chain.previous_sample=(source,mp.copy(),od.copy());self.source=source
+   self.chain=TaskApproach(mp,od,[self.point],arrival_policy=self.policy,demoday=self.demoday);self.chain.previous_sample=(source,mp.copy(),od.copy());self.source=source
   command=self.previous
   if source!=self.source:
    dt=source-self.source
@@ -37,14 +38,14 @@ class ReturnControl:
      verdict=self.review.check(mp,True)
      if verdict in ('arrived','t2_fallback'):return dict(status='completed',command=[0.,0.,0.],source_ns=int(source*1e9),map_pose=mp.tolist(),odom_pose=od.tolist(),arrival=verdict,stationary=True)
      if verdict=='park':raise ValueError('T2回位精修未确认，不能放行后续导航')
-     self.chain=TaskApproach(mp,od,[self.point],arrival_policy=self.policy);self.chain.previous_sample=(source,mp.copy(),od.copy());self.stop=None
+     self.chain=TaskApproach(mp,od,[self.point],arrival_policy=self.policy,demoday=self.demoday);self.chain.previous_sample=(source,mp.copy(),od.copy());self.stop=None
   self.previous=command
   return dict(status='running',command=list(map(float,command)),source_ns=int(source*1e9),map_pose=mp.tolist(),odom_pose=od.tolist())
 
 def main():
  goal=json.loads(sys.argv[1]);assert len(goal)==3 and np.isfinite(goal).all()
  rclpy.init();node=rclpy.create_node('t2_task_owned_return_pose');latest=[None]
- controller=ReturnControl(goal);reject_before=[0]
+ controller=ReturnControl(goal,demoday=sys.argv[2:]==['--demoday']);reject_before=[0]
  def receive(msg):
   now=node.get_clock().now().nanoseconds;stamp=msg.header.stamp.sec*10**9+msg.header.stamp.nanosec
   if not valid_batch(msg,now):reject_before[0]=now;latest[0]=None

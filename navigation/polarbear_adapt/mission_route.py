@@ -50,7 +50,7 @@ class MissionRoute:
  def __init__(self,map_id):self.map_id=map_id;self.reset('draft')
  def reset(self,reason='draft'):
   self.points=[];self.index=0;self.running=False;self.state=reason;self.route_id=uid();self.mission_id=None;self.target_index=None;self.sample=None
-  self.mode='navigation';self.direct_source=None;self.execution_end=None;self.t2_index=None
+  self.mode='navigation';self.direct_source=None;self.execution_end=None;self.t2_index=None;self.demoday=False
  def add(self,value):
   if self.running:raise ValueError('route running')
   if self.state!='draft':self.reset()
@@ -113,18 +113,18 @@ class MissionRoute:
   entry,end=t2_pair_indices(self.points)
   if 'point_2' not in available:raise ValueError('task worker unavailable: point_2')
   if pose is None or len(pose)!=3 or not all(math.isfinite(v) for v in pose):raise ValueError('valid T2 entry pose required')
-  self.execution_end=len(self.points);self.t2_index=end;self.index=entry;self.running=True;self.mission_id=uid()
+  self.execution_end=len(self.points);self.t2_index=end;self.index=entry;self.running=True;self.mission_id=uid();self.demoday=False
   self.state='running';self.sample=None;self.mode='direct';self.direct_source=dict(pose=list(pose));self.target_index=entry
   if self.points[entry]['type']=='special' and not self.points[entry].get('test_task_id'):
    self.target_index=end;self.mode='task_direct'
   return copy.deepcopy(self.points[self.target_index])
- def start(self,available=(),pose=None,direct_start=False):
+ def start(self,available=(),pose=None,direct_start=False,*,demoday=False):
   if self.running or self.state!='draft' or not self.points:return None
   if any(p.get('test_task_id') for p in self.points) and any(p['type']=='task' for p in self.points):raise ValueError('mixed test and real tasks are not executable')
   needed={p['point_id'] for p in self.points if p['type']=='task'}
   if needed-set(available):raise ValueError('task worker unavailable: '+','.join(sorted(needed-set(available))))
   if direct_start and (pose is None or len(pose)!=3 or not all(math.isfinite(v) for v in pose)):raise ValueError('valid competition entry pose required')
-  self.execution_end=None;self.t2_index=None;self.running=True;self.mission_id=uid();return self._group(pose,direct_start=direct_start)
+  self.execution_end=None;self.t2_index=None;self.running=True;self.mission_id=uid();self.demoday=demoday;return self._group(pose,direct_start=direct_start)
  def direct_points(self):
   return copy.deepcopy(self.points[self.index:self.target_index+1]) if self.running and self.mode in ('direct','task_direct') and self.target_index is not None else []
  def advance_direct(self,point_id):

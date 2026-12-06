@@ -5,7 +5,7 @@ import math
 import numpy as np
 from mppi_trial.effort_budget import bound
 from mppi_trial.session_policy import slew_effort
-from mppi_trial.speed_profile import NORMAL_SDK,SLOW_SDK
+from mppi_trial.speed_profile import NORMAL_SDK,SLOW_SDK,DEMODAY_XY_SDK
 
 RADIUS=.10
 def wrap(a):return math.atan2(math.sin(a),math.cos(a))
@@ -23,8 +23,10 @@ class Step:
  terminal_near:bool
 
 class StraightChain:
- def __init__(self,entry_map,entry_odom,points,*,continuous=False,terminal_precision=True):
+ def __init__(self,entry_map,entry_odom,points,*,continuous=False,terminal_precision=True,demoday=False):
   self.continuous=continuous;self.terminal_precision=terminal_precision
+  self.cruise_xy=DEMODAY_XY_SDK if demoday else NORMAL_SDK
+  self.slow_xy=DEMODAY_XY_SDK if demoday else SLOW_SDK
   self.entry_map=pose(entry_map);self.entry_odom=pose(entry_odom)
   if not points or len(points)>200:raise ValueError('special_empty_or_long_chain')
   self.points=points;self.index=0;self.radius=RADIUS;self.previous_sample=None;self.measured=np.zeros(3)
@@ -93,7 +95,7 @@ class StraightChain:
   if norm<1e-9:direction=self.target-o[:2];norm=float(np.linalg.norm(direction))
   if terminal and self.continuous:direction=unit;norm=float(np.linalg.norm(unit))
   # Collinear pass points retain cruise; finals and significant bends slow early.
-  effort=NORMAL_SDK
+  effort=self.cruise_xy
   final=self.index==len(self.goals)-1
   bend=False
   if not final:
@@ -103,12 +105,10 @@ class StraightChain:
   if (final and self.terminal_precision) or (bend and not self.continuous):
    closing=max(0.,float(motion@unit),float(self.filtered_motion@unit))
    remaining=max(0.,error-arrival_radius-closing*(age+.20))
-   floor=SLOW_SDK
-   effort=min(effort,max(min(floor,NORMAL_SDK),1.2*remaining))
-  if self.terminal_correction:effort=min(effort,SLOW_SDK)
-  # Only the normal-special runtime requests this floor. Task approaches and
-  # test backoff never request it. Retain slew limits and the .60 total cap.
-  effort=min(NORMAL_SDK,max(effort,self.start_assist_floor))
+   effort=min(effort,max(min(SLOW_SDK,self.cruise_xy),1.2*remaining))
+  if self.terminal_correction:effort=min(effort,self.slow_xy)
+  # Task approaches and test backoff never request a start-assist floor.
+  effort=min(self.cruise_xy,max(effort,self.start_assist_floor))
   desired=direction/max(norm,1e-12)*effort
   normal=np.array([-unit[1],unit[0]])
   lateral=float(self.filtered_motion@normal)

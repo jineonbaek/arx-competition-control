@@ -277,7 +277,9 @@ class BatteryControllerBackend:
                 self._wait_for_feedback(paired=operation in ('execute_battery_approach','execute_pick'))
                 def make_step():
                     if operation=='close_centered_handle':return CenteredCloseStep(self.controller,self.token,self.policies['pick'])
-                    if operation=='stow_for_carry':return WristExtractionStep(self.controller,self.token)
+                    if operation=='stow_for_carry':
+                        demoday=self.store.state.get('battery_task_settings',{}).get('demoday_competition') is True
+                        return WristExtractionStep(self.controller,self.token,demoday=demoday)
                     if operation=='return_to_carry':
                         return CarryReturnStep(self.controller,self.token,
                             arm_policy=self.policies['coarse']['arm_policy'],

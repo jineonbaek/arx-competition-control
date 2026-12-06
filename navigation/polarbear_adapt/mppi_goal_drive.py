@@ -20,7 +20,8 @@ from tf2_ros import TransformException
 
 from goal_drive import Driver
 from axis_trial import body_delta
-from mppi_trial.speed_profile import cap_sdk,SpeedMode,scene_reason,NORMAL_PERCENT,SLOW_PERCENT,NORMAL_SDK,SLOW_SDK,safe_command
+from mppi_trial.speed_profile import cap_sdk,SpeedMode,scene_reason,NORMAL_PERCENT,SLOW_PERCENT,NORMAL_SDK,SLOW_SDK,DEMODAY_XY_SDK,safe_command
+from mppi_trial.effort_budget import XY_LIMIT
 from mppi_trial.session_policy import changed_route, valid_effort, slew_effort, CommandEpoch, OwnedGoals, waitable_startup
 from mppi_trial.trial_policy import ReadinessHold, speed_factors
 from mppi_trial.stationary import StopWindow
@@ -655,6 +656,8 @@ class MppiDriver(RetainedGoal,Driver):
 
     def track_route(self):
         if not self.transport.native_sdk:raise ValueError('native_sdk_required')
+        mission=self.waypoints.route
+        demoday=mission.running and mission.demoday
         self.wait_controller_available(self.seen)
         pending=result=None
         pending_at=0.
@@ -781,15 +784,18 @@ class MppiDriver(RetainedGoal,Driver):
                 reason=scene_reason(pose,self.target,self.route,
                     [(self.grids['map'][1],pose),(self.grids['odom'][1],odom)],command)
                 mode=self.speed_mode.update(reason,tick)
-                if tick-self.speed_publish_at>=.2 or mode!=self.speed_last:
+                speed_key=(mode,demoday)
+                if tick-self.speed_publish_at>=.2 or speed_key!=self.speed_last:
                     msg=SpeedLimit();msg.header.stamp=self.get_clock().now().to_msg()
-                    msg.percentage=True;msg.speed_limit=NORMAL_PERCENT if mode=='normal' else SLOW_PERCENT
+                    msg.percentage=True
+                    msg.speed_limit=100.*DEMODAY_XY_SDK/XY_LIMIT if demoday else (NORMAL_PERCENT if mode=='normal' else SLOW_PERCENT)
                     self.speed_limit_pub.publish(msg);self.speed_publish_at=tick
-                    value=dict(mode=mode,target_sdk_limit=NORMAL_SDK if mode=='normal' else SLOW_SDK,reason=reason,model='provisional')
+                    limit=DEMODAY_XY_SDK if demoday else (NORMAL_SDK if mode=='normal' else SLOW_SDK)
+                    value=dict(mode=mode,target_sdk_limit=limit,reason=reason,model='provisional')
                     self.speed_status_pub.publish(String(data=json.dumps(value)))
-                    if mode!=self.speed_last:self.get_logger().info('speed_mode '+json.dumps(value))
-                    self.speed_last=mode
-                command=np.asarray(cap_sdk(command,mode))
+                    if speed_key!=self.speed_last:self.get_logger().info('speed_mode '+json.dumps(value))
+                    self.speed_last=speed_key
+                command=np.asarray(cap_sdk(command,mode,demoday=demoday))
                 xy,yaw=speed_factors(measured);command[:2]*=xy;command[2]*=yaw
                 if self.terminal_correction:
                     command[:2]*=min(1.,.10/max(np.linalg.norm(command[:2]),1e-9))

@@ -8,7 +8,8 @@ import numpy as np
 from navigation.pose_freshness import MOTION_MAX_AGE_NS
 from .pose_wait import PoseWait,pose_unavailable
 from navigation.polarbear_adapt.chassis_command import WebChassis
-from navigation.polarbear_adapt.continuous_track import tracking_command, PERIOD
+from navigation.polarbear_adapt.continuous_track import limited, tracking_command, PERIOD
+from navigation.polarbear_adapt.mppi_trial.speed_profile import DEMODAY_XY_SDK
 from navigation.polarbear_adapt.mppi_trial.stationary import StopWindow
 
 
@@ -104,8 +105,9 @@ class _PoseReader:
 
 
 class ChassisRetreatStep:
-    def __init__(self,controller,token):
+    def __init__(self,controller,token,*,demoday=False):
         self.controller=controller;self.token=token
+        self.demoday=demoday
         self.reader=None;self.transport=None;self.target=None;self.route=None
         self.previous=np.zeros(3);self.last=None;self.stop=None;self.done=False
         self.pose_wait=None;self.moved=False
@@ -180,6 +182,7 @@ class ChassisRetreatStep:
             return dict(status='backing_chassis')
         command,arrived=tracking_command(self.route,odom,self.target,self.previous,dt)
         if arrived:command=self.previous
+        if self.demoday:command=np.r_[limited(command[:2],DEMODAY_XY_SDK),command[2]]
         self.reader.check_motion(command,source)
         self.transport.send(command);self.previous=command;self.moved=True
         return dict(status='backing_chassis')

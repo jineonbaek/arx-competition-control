@@ -522,7 +522,7 @@ class BatteryTask:
                 raise Rejected('整场任务控制权无效')
             settings=copy.deepcopy(self.task_settings)
             if demoday:
-                settings.update(vision_mode='plan_f',pickup_flow='demoday',**self._lift_settings(5.52))
+                settings.update(vision_mode='plan_f',pickup_flow='demoday',demoday_competition=True,**self._lift_settings(5.52))
             if fast_pregrasp_at is not None:
                 settings.update(vision_mode='plan_f',pickup_flow='competition_fast',
                                 fast_pregrasp_completed_at=fast_pregrasp_at)

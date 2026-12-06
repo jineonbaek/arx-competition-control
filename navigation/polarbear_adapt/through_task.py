@@ -4,9 +4,9 @@ from special_segments import StraightChain,Step
 from task_approach import TaskApproach
 
 class ThroughTaskChain(TaskApproach):
- def __init__(self,mp,od,points,arrival_policy=None):
-  super().__init__(mp,od,[points[-1]],arrival_policy=arrival_policy)
-  self.transit=StraightChain(mp,od,points,continuous=True,terminal_precision=False)
+ def __init__(self,mp,od,points,arrival_policy=None,*,demoday=False):
+  super().__init__(mp,od,[points[-1]],arrival_policy=arrival_policy,demoday=demoday)
+  self.transit=StraightChain(mp,od,points,continuous=True,terminal_precision=False,demoday=demoday)
   self.approaching=False
  def step(self,mp,od,stamp,now,dt,previous):
   if self.approaching:return super().step(mp,od,stamp,now,dt,previous)

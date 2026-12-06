@@ -2,6 +2,7 @@
 import math
 NORMAL_SDK=.6
 SLOW_SDK=.225
+DEMODAY_XY_SDK=.50
 DEFAULT_MODE='normal'
 # Forward0.30SDK/~0.22m/s is measured; high/side/yaw are planning estimates.
 NORMAL_XY_SPEED=.22*.8/.3
@@ -11,12 +12,13 @@ NORMAL_YAW_SPEED=.8
 NORMAL_PERCENT=100.*NORMAL_SDK/.8
 SLOW_PERCENT=100.*SLOW_SDK/.8
 
-def cap_sdk(command,mode='normal'):
+def cap_sdk(command,mode='normal',*,demoday=False):
     if mode not in ('normal','slow'):raise ValueError('unknown speed mode')
     x,y,w=map(float,command)
     if not all(math.isfinite(v) for v in (x,y,w)):raise ValueError('nonfinite SDK')
     cap=NORMAL_SDK if mode=='normal' else SLOW_SDK
-    scale=min(1.,cap/max(math.hypot(x,y),1e-9))
+    xy_cap=DEMODAY_XY_SDK if demoday else cap
+    scale=min(1.,xy_cap/max(math.hypot(x,y),1e-9))
     return x*scale,y*scale,max(-cap,min(w,cap))
 
 class SpeedMode:

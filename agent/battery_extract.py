@@ -6,8 +6,9 @@ from .grasp_path import TimedJointPath
 
 
 class WristExtractionStep:
-    def __init__(self,controller,token):
+    def __init__(self,controller,token,*,demoday=False):
         self.controller=controller;self.token=token
+        self.demoday=demoday
         self.retreat=None
         self.started=False;self.failure=None;self.failure_detail=None;self.stop_request=None
 
@@ -27,7 +28,7 @@ class WristExtractionStep:
         self.started=True
         try:
             self._snapshot()
-            self.retreat=ChassisRetreatStep(self.controller,self.token)
+            self.retreat=ChassisRetreatStep(self.controller,self.token,demoday=self.demoday)
             self.retreat.start()
             return self._receipt('backing_chassis')
         except Exception:return self.cancel('extraction_start_failed')

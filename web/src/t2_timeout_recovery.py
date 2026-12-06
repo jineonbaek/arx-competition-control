@@ -2,6 +2,7 @@
 import copy,json,math,os,select,subprocess,threading,time
 from pathlib import Path
 import numpy as np
+from navigation.polarbear_adapt.mppi_trial.speed_profile import DEMODAY_XY_SDK,SLOW_SDK
 class T2TimeoutRecovery:
  def __init__(self,module,root):self.module=module;self.root=Path(root);self.runs={};self.lock=threading.RLock()
  def capture_goal(self):return self.module.placement.get_preobservation_goal()
@@ -57,7 +58,11 @@ class T2TimeoutRecovery:
   from navigation.polarbear_adapt.chassis_command import WebChassis
   env=os.environ.copy();env['ROS_DOMAIN_ID']='192';env['PYTHONPATH']=str(self.root/'navigation')+os.pathsep+env.get('PYTHONPATH','')
   worker=self.root/'navigation/polarbear_adapt/t2_owned_return.py'
-  child=subprocess.Popen(['/usr/bin/python3',str(worker),json.dumps(goal)],env=env,cwd=self.root/'navigation',stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,bufsize=1);run['child']=child
+  demoday=context.get('competition_mode')=='demoday'
+  xy_limit=DEMODAY_XY_SDK if demoday else SLOW_SDK
+  args=['/usr/bin/python3',str(worker),json.dumps(goal)]
+  if demoday:args.append('--demoday')
+  child=subprocess.Popen(args,env=env,cwd=self.root/'navigation',stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,bufsize=1);run['child']=child
   transport=WebChassis(submit=lambda p:context['controller'].submit(p,context['token']));transport.sdk_units=transport.native_sdk=True;run['transport']=transport
   deadline=time.monotonic()+90.
   try:
@@ -67,7 +72,7 @@ class T2TimeoutRecovery:
      guard()
      if child.poll() is not None or time.monotonic()>end:raise ValueError('T2回位定位控制通道未就绪')
     result=json.loads(child.stdout.readline());guard();cmd=np.asarray(result['command'],float)
-    if cmd.shape!=(3,) or not np.isfinite(cmd).all() or np.linalg.norm(cmd[:2])>.225001 or abs(cmd[2])>.800001:raise ValueError('T2回位低速指令无效')
+    if cmd.shape!=(3,) or not np.isfinite(cmd).all() or np.linalg.norm(cmd[:2])>xy_limit+1e-6 or abs(cmd[2])>.800001:raise ValueError('T2回位低速指令无效')
     if any(cmd) and not 0<=time.time_ns()-int(result['source_ns'])<=1_000_000_000:raise ValueError('T2回位权威车位已过期')
     transport.send(cmd)
     if result['status']=='completed':return result
