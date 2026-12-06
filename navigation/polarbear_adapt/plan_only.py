@@ -21,6 +21,7 @@ from std_msgs.msg import String,Bool
 from mission_route import point,path_covers_vias
 from chassis_pose_policy import MOTION_MAX_AGE_NS
 from path_audit import AuditGrid, heading, planar
+from mppi_trial.recovery import LIVE_PREFIX_DISTANCE
 
 ERRORS={205:'start_occupied',206:'goal_occupied',208:'no_valid_path'}
 
@@ -198,13 +199,24 @@ class Planner(Node):
         lateral=delta@[-math.sin(start[2]),math.cos(start[2])]
         short_translation = (np.linalg.norm(delta)<=.38
                              or (abs(forward)<.035 and abs(lateral)<=.38))
-        if not ((short_translation and abs(yaw)<.09)
-                or np.linalg.norm(delta)<.035):
+        direct=((short_translation and abs(yaw)<.09) or np.linalg.norm(delta)<.035)
+        if not direct and np.linalg.norm(delta)>LIVE_PREFIX_DISTANCE:
             return False
-        steps=max(1,math.ceil((np.linalg.norm(delta)+grid.radius*abs(yaw))/.025))
-        poses=[np.array(start)+t*np.r_[delta,yaw] for t in np.linspace(0,1,steps+1)]
-        audit=grid.along(poses)
-        if audit['first'] is not None:return False
+        candidates=([np.array([start,goal])] if direct else [])
+        # Omni motion may translate without rotating. Audit both ordered
+        # connections when simultaneous corner motion clips an obstacle.
+        candidates.extend((np.array([start,np.r_[goal[:2],start[2]],goal]),
+                           np.array([start,np.r_[start[:2],goal[2]],goal])))
+        for corners in candidates:
+            poses=[corners[0]]
+            for a,b in zip(corners,corners[1:]):
+                turn=math.atan2(math.sin(b[2]-a[2]),math.cos(b[2]-a[2]))
+                change=np.r_[b[:2]-a[:2],turn]
+                steps=max(1,math.ceil((np.linalg.norm(change[:2])+grid.radius*abs(turn))/.025))
+                poses.extend(a+t*change for t in np.linspace(0,1,steps+1)[1:])
+            audit=grid.along(poses)
+            if audit['first'] is None:break
+        else:return False
         path=NavPath()
         path.header.frame_id='map';path.header.stamp=self.get_clock().now().to_msg()
         for x,y,a in poses:
