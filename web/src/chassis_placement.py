@@ -110,6 +110,7 @@ class ChassisReleaseModule:
                     if state['body']['height'] < dock['lift_acceptance_rad']:
                         raise ValueError('升降低于入仓验收高度，保持夹持')
 
+                self.backend.timeline.finish('ok')
                 self.backend.save(status='running',phase='chassis_dock',reason='底盘前往示教入仓完成位')
                 run['receipt']=self._phase(run,'chassis_dock',lambda:self._retreat(context,run,dock['chassis_pose'],hold_at_height))
                 if run['receipt'].get('status')!='completed' or run['receipt'].get('stationary') is not True:

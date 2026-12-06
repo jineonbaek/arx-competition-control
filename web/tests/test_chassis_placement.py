@@ -150,9 +150,16 @@ class FinalizeTests(unittest.TestCase):
         with self.assertRaises(ValueError):f.start(ctx)
 
     def test_taught_pose_requires_stopped_arrival_before_release(self):
+        from agent.taught_placement import PhaseTimeline
+        from fast_visual_level import FastVisualLevel
+
         for stopped in (False,True):
             with self.subTest(stopped=stopped):
                 f,ctx,events=self.fixture({})
+                timeline=PhaseTimeline()
+                timeline.start('chassis_navigation')
+                f.backend.timeline=timeline
+                f.backend._timed=FastVisualLevel._timed.__get__(f.backend)
                 ctx['taught_dock']=dict(chassis_pose=[1.2,2.,0.],arm_target_deg=[0]*6,lift_acceptance_rad=5)
                 original=f.ctrl.snapshot
                 def feedback():
@@ -165,6 +172,8 @@ class FinalizeTests(unittest.TestCase):
                 f._retreat=travel
                 f.start(ctx);f.runs[ctx['request_id']]['thread'].join(2.)
                 self.assertEqual(f.inspect(ctx)['status'],'completed' if stopped else 'failed')
+                self.assertEqual([x['phase'] for x in timeline.events[:2]],['chassis_navigation','chassis_dock'])
+                self.assertIsNone(timeline.active)
                 self.assertIn((1.2,2.,0.),events)
                 if stopped:
                     self.assertLess(events.index((1.2,2.,0.)),events.index('release'))
