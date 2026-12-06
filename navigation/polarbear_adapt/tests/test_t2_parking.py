@@ -12,16 +12,20 @@ class T2Parking(unittest.TestCase):
  def test_second_check_can_accept_two_cm_at_one_degree_without_legacy_fallback(self):
   r=TaskStopReview(point());p=[.015,-.001,math.radians(.5)]
   self.assertEqual([r.check(p,True) for _ in range(2)],['correct','arrived'])
- def test_left_never_passes_even_after_precision_budget(self):
+ def test_left_residual_passes_within_precision_tolerance(self):
   r=TaskStopReview(point())
-  for _ in range(5):self.assertNotIn(r.check([0.,.004,0.],True),('arrived','t2_fallback'))
- def test_left_bias_inside_one_cm_still_commands_body_right(self):
+  self.assertEqual(r.check([0.,.004,0.],True),'arrived')
+  self.assertTrue(r.arrival_policy.handoff_ok([0.,.004,0.]))
+ def test_left_bias_inside_one_cm_finishes_without_correction(self):
   c=TaskApproach([0,.004,0],[0,.004,0],[point()]);r=c.step([0,.004,0],[0,.004,0],1.,1.2,.1,[0,0,0])
-  self.assertFalse(r.terminal_near);self.assertLess(r.command[1],0.)
- def test_actual_heading_not_target_heading_defines_left(self):
+  self.assertTrue(r.terminal_near);self.assertEqual(r.command,(0.,0.,0.))
+ def test_left_residual_passes_fallback_and_handoff_within_existing_limits(self):
   p=point(math.radians(4));r=TaskStopReview(p)
-  for _ in range(3):self.assertNotIn(r.check([.04,.002,0.],True),('arrived','t2_fallback'))
-  c=TaskApproach([.04,.002,0],[.04,.002,0],[p]);v=c.step([.04,.002,0],[.04,.002,0],1.,1.2,.1,[0,0,0]);self.assertLess(v.command[1],0.)
+  sample=[.04,.002,0.]
+  self.assertEqual([r.check(sample,True) for _ in range(2)],['correct','t2_fallback'])
+  self.assertTrue(r.arrival_policy.handoff_ok(sample))
+  self.assertFalse(r.arrival_policy.handoff_ok([.046,.002,0.]))
+  self.assertFalse(r.arrival_policy.handoff_ok([.04,.002,math.radians(-2)]))
  def test_three_degree_yaw_is_not_precise_arrival(self):
   c=TaskApproach([0,0,0],[0,0,0],[point()]);v=c.step([0,0,math.radians(3)],[0,0,math.radians(3)],1.,1.2,.1,[0,0,0])
   self.assertFalse(v.terminal_near);self.assertLess(v.command[2],0.)

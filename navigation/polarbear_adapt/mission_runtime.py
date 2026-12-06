@@ -42,7 +42,7 @@ class TaskRuntime:
     r.state='waiting_task';self.pending_notification=pending
     self.hub.set_navigation_check('waiting',('等待T2重新对齐派发：'+str(exc))[:300]);return
   if self.dispatch_accepted(intent):
-   self.pending_notification=None;self.waypoints.show('T2交接前位置复核未通过，保留本点并按车身右侧重新对齐')
+   self.pending_notification=None;self.waypoints.show('T2交接前位置复核未通过，保留本点并重新对齐')
   else:r.state='waiting_task';self.pending_notification=pending
  def publish_lock(self):self.lock_pub.publish(Bool(data=self.hub.blocking()))
  def defer_notification(self,p,worker,mp=None,od=None):
@@ -87,7 +87,7 @@ class TaskRuntime:
    if ended is False or not self.drain_output_ends():return
    n.validate_motion_proof(source)
    if p.get('point_id')=='point_2' and not self.t2_policy(p).handoff_ok(mp):
-    self.hub.set_navigation_check('waiting','T2停车误差或车身左偏未通过，等待停稳后自动重新对齐')
+    self.hub.set_navigation_check('waiting','T2停车位置或朝向误差未通过，等待停稳后自动重新对齐')
     if _proof is not None:self.realign_t2(p,self.pending_notification)
     return
    self.hub.begin(dict(mission_id=self.waypoints.route.mission_id,point_id=p['point_id'],route_point_id=p['id'],map_id=self.waypoints.map_id,goal_pose=p['pose'],arrival_pose=mp.tolist(),pose_stamp_ns=s.sec*1000000000+s.nanosec))

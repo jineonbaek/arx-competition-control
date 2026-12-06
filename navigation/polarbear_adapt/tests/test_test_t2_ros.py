@@ -3,7 +3,6 @@ import os,math,unittest,json,numpy as np,rclpy
 assert os.environ.get('ROS_DOMAIN_ID')=='197'
 import test_route_mode_ros as route_fixture
 from std_msgs.msg import String
-from t2_arrival import left_error
 class TestT2PrecisionROS(unittest.TestCase):
  setUpClass=classmethod(lambda cls:rclpy.init())
  tearDownClass=classmethod(lambda cls:rclpy.shutdown())
@@ -14,11 +13,11 @@ class TestT2PrecisionROS(unittest.TestCase):
   self.n.status=status;self.add('task',.25,'point_2');self.add('special',.8)
   self.n.waypoints.edit(String(data=json.dumps(dict(action='test_mode',enabled=True))))
   self.n.waypoints.start(None);self.n.seen=self.n.seq
- def test_test_t2_corrects_left_and_yaw_without_worker_or_fixed_backoff(self):
+ def test_test_t2_corrects_position_and_yaw_without_worker_or_fixed_backoff(self):
   self.begin([.24,.006,math.radians(3)]);self.simulate=True;self.missing=True
   self.assertEqual(self.n.run_goal(),'arrived_stopped')
   goal=np.array([.25,0.,0.]);self.assertLessEqual(np.linalg.norm(self.position[:2]-goal[:2]),.02)
-  self.assertLessEqual(abs(self.position[2]),math.radians(1));self.assertLessEqual(left_error(self.position,goal),0.)
+  self.assertLessEqual(abs(self.position[2]),math.radians(1))
   self.assertTrue(any(v[1]<0 for v in self.n.transport.calls));self.assertIsNone(self.n.waypoints.hub.active)
   self.assertFalse(any(s.startswith('test_t1_backoff') for s in self.statuses))
   session=self.n.special_session;policy=session['chain'].arrival_policy

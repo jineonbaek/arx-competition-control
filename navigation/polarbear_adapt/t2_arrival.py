@@ -1,4 +1,4 @@
-"""T2-only stopping policy. Distances are metres; heading defines body-left."""
+"""T2-only stopping policy using position, heading and measured standstill."""
 import math
 import numpy as np
 from special_segments import pose,wrap
@@ -20,7 +20,7 @@ class T2Arrival:
  def within(self,current,position,yaw):
   current=pose(current)
   return (np.linalg.norm(current[:2]-self.goal[:2])<=position
-          and abs(wrap(current[2]-self.goal[2]))<=yaw and left_error(current,self.goal)<=0.)
+          and abs(wrap(current[2]-self.goal[2]))<=yaw)
  def terminal_ok(self,current):
   return self.within(current,LEGACY_POSITION if self.fallback else PRECISE,LEGACY_YAW if self.fallback else PRECISE_YAW)
  def check(self,current,stationary):
