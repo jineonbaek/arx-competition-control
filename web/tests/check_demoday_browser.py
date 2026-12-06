@@ -53,7 +53,9 @@ def main():
             return request.fulfill(json=task)
         if suffix == 'api/battery-task/result':
             return request.fulfill(json=dict(run_id='demo-fixture', revision='r1',
-                observations=dict(head=dict(status='localized', location=dict(surface_base_mm=[1, 2, 3]),
+                observations=dict(head=dict(status='localized', location=dict(surface_base_mm=[4, 5, 6]),
+                    recognition=dict(overlay='/fixture/d405.png')),
+                    d435=dict(status='localized', location=dict(surface_base_mm=[1, 2, 3]),
                     recognition=dict(overlay='/fixture/d435.png')),
                     d405=dict(status='localized', location=dict(surface_base_mm=[4, 5, 6]),
                     recognition=dict(overlay='/fixture/d405.png')))))

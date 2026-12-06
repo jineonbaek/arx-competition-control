@@ -8,7 +8,7 @@ let revision='';
 function image(id,src){const img=el(id);img.hidden=!src;if(src){if(img.getAttribute('src')!==src)img.src=src;}else img.removeAttribute('src');}
 const xyz=p=>p.map(v=>v.toFixed(1)).join(' / ')+' mm';
 function show(data){
- const head=data.observations?.head||data.observations?.d435,wrist=data.observations?.d405,coarse=data.coarse_alignment;
+ const head=data.observations?.d435,wrist=data.observations?.d405,coarse=data.coarse_alignment;
  const observation=o=>!o?'等待本轮工具输出':o.status==='localized'?'已定位：'+xyz(o.location.surface_base_mm):(o.message||o.status);
  image('head',head?.recognition?.overlay);image('recognition',wrist?.recognition?.overlay||data.recognition?.overlay);
  el('head-status').textContent=observation(head);el('wrist-status').textContent=observation(wrist);
