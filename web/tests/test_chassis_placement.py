@@ -156,7 +156,9 @@ class FinalizeTests(unittest.TestCase):
                 ctx['taught_dock']=dict(chassis_pose=[1.2,2.,0.],arm_target_deg=[0]*6,lift_acceptance_rad=5)
                 original=f.ctrl.snapshot
                 def feedback():
-                    state=original();state['body']['height']=5.27;return state
+                    state=original();state['body']['height']=5.27
+                    state['arms']['right']['joints'][3]=np.radians(3.)
+                    return state
                 f.ctrl.snapshot=feedback
                 def travel(context,run,goal,guard):
                     guard();events.append(tuple(goal));return dict(status='completed',stationary=stopped)

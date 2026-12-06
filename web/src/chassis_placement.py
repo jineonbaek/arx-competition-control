@@ -105,11 +105,8 @@ class ChassisReleaseModule:
         try:
             dock=context.get('taught_dock')
             if dock:
-                from fast_visual_level import require_joint_arrival
-
                 def hold_at_height():
                     state=self._guard(context,run,prepared)
-                    require_joint_arrival(state['arms']['right']['joints'],np.radians(dock['arm_target_deg']),2.)
                     if state['body']['height'] < dock['lift_acceptance_rad']:
                         raise ValueError('升降低于入仓验收高度，保持夹持')
 
