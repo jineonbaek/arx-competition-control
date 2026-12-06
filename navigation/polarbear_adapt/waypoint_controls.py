@@ -149,7 +149,8 @@ class Waypoints:
    m=Marker();m.header.frame_id='map';m.ns='waypoints';m.id=i;m.type=Marker.ARROW;m.pose=self.pose_message(p).pose;m.pose.position.z=.16;m.scale.x,m.scale.y,m.scale.z=.28,.06,.06
    color=(.25,.75,.1) if i<r.index else ((.1,.8,1.) if p['type']=='via' else ((1.,.4,.2) if p.get('point_id')=='point_1' else ((.8,.2,1.) if p['type']=='task' else (1.,.75,.1))))
    m.color.r,m.color.g,m.color.b=color;m.color.a=1.
-   t=copy.deepcopy(m);t.ns='waypoint_numbers';t.type=Marker.TEXT_VIEW_FACING;t.text=f"{i+1}:"+({'point_1':'T1','point_2':'T2'}.get(p.get('point_id'),'V' if p['type']=='via' else 'SPECIAL' if p['type']=='special' else 'LEGACY STOP'))+(' '+p['name'] if p.get('name') else '');t.pose.position.z=.36;t.scale.z=.17
+   label=p.get('point_id') or ('V' if p['type']=='via' else 'SPECIAL' if p['type']=='special' else p.get('name') or 'STOP')
+   t=copy.deepcopy(m);t.ns='waypoint_numbers';t.type=Marker.TEXT_VIEW_FACING;t.text=f"{i+1}:"+label+(' '+p['name'] if p.get('name') and p['type']!='stop' else '');t.pose.position.z=.36;t.scale.z=.17
    if p.get('test_task_id'):t.text=f"{i+1}:TEST "+('T1后退' if p['test_task_id']=='point_1' else 'T2直达下一点')
    markers.extend([m,t])
   for i,(a,b) in enumerate(zip(r.points,r.points[1:])):

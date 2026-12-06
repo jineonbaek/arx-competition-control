@@ -12,7 +12,7 @@ inline void updateRouteList(QListWidget *list,const QJsonObject&before,const QJs
  const QSignalBlocker blocker(list);list->clear();int i=0,selectedRow=-1;
  for(auto value:definition["points"].toArray()) {
   auto p=value.toObject();auto pose=p["pose"].toArray();if(pose.size()!=3)continue;
-  auto type=p["type"].toString();QString label=type=="task"?p["point_id"].toString():(type=="via"?"途经":type=="special"?"特殊直线":"旧版停车");
+  auto type=p["type"].toString();QString label=type=="task"?p["point_id"].toString():(type=="via"?"途经":type=="special"?"特殊直线":p["name"].toString().isEmpty()?"停车点":p["name"].toString());
   auto item=new QListWidgetItem(QString("%1  %2  (%3, %4)  %5°").arg(++i).arg(label).arg(pose[0].toDouble(),0,'f',2).arg(pose[1].toDouble(),0,'f',2).arg(pose[2].toDouble()*180./3.141592653589793,0,'f',0),list);
   const auto id=p["id"].toString();item->setData(Qt::UserRole,id);
   if(!selected.isEmpty() && selected==id)selectedRow=list->count()-1;
