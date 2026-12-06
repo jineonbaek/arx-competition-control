@@ -168,6 +168,7 @@ class FinalizeTests(unittest.TestCase):
                     return state
                 f.ctrl.snapshot=feedback
                 def travel(context,run,goal,guard):
+                    self.assertEqual(context.get('docking',False),goal==[1.2,2.,0.])
                     guard();events.append(tuple(goal));return dict(status='completed',stationary=stopped)
                 f._retreat=travel
                 f.start(ctx);f.runs[ctx['request_id']]['thread'].join(2.)

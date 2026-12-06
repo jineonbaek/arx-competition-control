@@ -48,7 +48,7 @@ class TaskApproach(StraightChain):
   if self.terminal_ok(mp,od):return Step((0.,0.,0.),[],True)
   c,s=math.cos(mp[2]),math.sin(mp[2]);left=left_error(mp,self.goal)
   error=float(np.linalg.norm(self.goal[:2]-mp[:2]));yaw=wrap(self.goal[2]-mp[2]);raw=np.zeros(3)
-  limit=POSITION if self.arrival_policy.fallback else .01
+  limit=self.arrival_policy.position_limit
   if error>limit or left>0.:
    # Aim just right of the saved point in the CURRENT body frame; no point edit.
    target=self.goal[:2]+RIGHT_BIAS*np.array([s,-c]);direction=np.array([[c,s],[-s,c]])@(target-mp[:2])

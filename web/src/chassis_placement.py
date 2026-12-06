@@ -112,7 +112,8 @@ class ChassisReleaseModule:
 
                 self.backend.timeline.finish('ok')
                 self.backend.save(status='running',phase='chassis_dock',reason='底盘前往示教入仓完成位')
-                run['receipt']=self._phase(run,'chassis_dock',lambda:self._retreat(context,run,dock['chassis_pose'],hold_at_height))
+                dock_context=context | {'docking':True}
+                run['receipt']=self._phase(run,'chassis_dock',lambda:self._retreat(dock_context,run,dock['chassis_pose'],hold_at_height))
                 if run['receipt'].get('status')!='completed' or run['receipt'].get('stationary') is not True:
                     raise ValueError('入仓完成位停稳未确认，保持夹持')
                 hold_at_height()

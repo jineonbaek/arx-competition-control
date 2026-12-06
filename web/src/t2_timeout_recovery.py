@@ -62,6 +62,7 @@ class T2TimeoutRecovery:
   xy_limit=DEMODAY_XY_SDK if demoday else SLOW_SDK
   args=['/usr/bin/python3',str(worker),json.dumps(goal)]
   if demoday:args.append('--demoday')
+  if context.get('docking') is True:args.append('--dock')
   child=subprocess.Popen(args,env=env,cwd=self.root/'navigation',stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,bufsize=1);run['child']=child
   transport=WebChassis(submit=lambda p:context['controller'].submit(p,context['token']));transport.sdk_units=transport.native_sdk=True;run['transport']=transport
   deadline=time.monotonic()+90.

@@ -16,4 +16,13 @@ class OwnedReturn(unittest.TestCase):
    t=100.+i*.1;r=c.update(self.message(t),t)
    if r.get('status')=='completed':break
   self.assertEqual(r['status'],'completed');self.assertTrue(r['stationary']);self.assertEqual(r['command'],[0.,0.,0.])
+ def test_dock_accepts_two_cm_after_stopping_but_retreat_keeps_one_cm(self):
+  dock=ReturnControl([0.,0.,0.],docking=True);retreat=ReturnControl([0.,0.,0.])
+  for i in range(15):
+   t=100.+i*.1
+   result=dock.update(self.message(t,.018),t)
+   self.assertNotEqual(retreat.update(self.message(t,.018),t)['status'],'completed')
+   if i<10:self.assertNotEqual(result['status'],'completed')
+  self.assertEqual(result['status'],'completed');self.assertEqual(result['arrival'],'arrived')
+  self.assertFalse(dock.policy.terminal_ok([.018,0.,math.radians(1.1)]))
 if __name__=='__main__':unittest.main()

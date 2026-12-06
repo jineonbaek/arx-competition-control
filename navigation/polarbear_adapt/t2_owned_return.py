@@ -7,7 +7,7 @@ from rclpy.qos import QoSProfile,DurabilityPolicy
 from chassis_pose import valid_pose,planar
 from chassis_pose_policy import MOTION_MAX_AGE_NS
 from task_approach import TaskApproach,TaskStopReview
-from t2_arrival import T2Arrival
+from t2_arrival import ACCEPTABLE,PRECISE,T2Arrival
 from mppi_trial.stationary import StopWindow
 
 def valid_batch(msg,now_ns):
@@ -16,8 +16,9 @@ def valid_batch(msg,now_ns):
  return 0<=now_ns-stamp<=MOTION_MAX_AGE_NS
 
 class ReturnControl:
- def __init__(self,goal,*,demoday=False):
-  self.point=dict(id='t2-timeout-return',type='task',point_id='point_2',pose=list(goal));self.policy=T2Arrival(goal);self.chain=None;self.review=TaskStopReview(self.point,self.policy);self.previous=np.zeros(3);self.source=None;self.stop=None
+ def __init__(self,goal,*,demoday=False,docking=False):
+  self.policy=T2Arrival(goal,precise_position=ACCEPTABLE if docking else PRECISE)
+  self.point=dict(id='t2-timeout-return',type='task',point_id='point_2',pose=list(goal));self.chain=None;self.review=TaskStopReview(self.point,self.policy);self.previous=np.zeros(3);self.source=None;self.stop=None
   self.demoday=demoday
  def update(self,msg,now):
   if not valid_batch(msg,int(now*1e9)):
@@ -45,7 +46,8 @@ class ReturnControl:
 def main():
  goal=json.loads(sys.argv[1]);assert len(goal)==3 and np.isfinite(goal).all()
  rclpy.init();node=rclpy.create_node('t2_task_owned_return_pose');latest=[None]
- controller=ReturnControl(goal,demoday=sys.argv[2:]==['--demoday']);reject_before=[0]
+ flags=sys.argv[2:]
+ controller=ReturnControl(goal,demoday='--demoday' in flags,docking='--dock' in flags);reject_before=[0]
  def receive(msg):
   now=node.get_clock().now().nanoseconds;stamp=msg.header.stamp.sec*10**9+msg.header.stamp.nanosec
   if not valid_batch(msg,now):reject_before[0]=now;latest[0]=None
