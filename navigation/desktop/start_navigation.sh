@@ -3,7 +3,7 @@ set -eo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
 mode=${1:-navigation}
-case "$mode" in mapping|navigation|mapping-navigation|current-map|new-map|resume-map|saved-map|set-map-direction|save-competition|save-competition-route|reload-competition-route) ;; *) exit 2;; esac
+case "$mode" in mapping|navigation|mapping-navigation|current-map|new-map|resume-map|saved-map|demoday|set-map-direction|save-competition|save-competition-route|reload-competition-route) ;; *) exit 2;; esac
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/arx-navigation-${UID}.lock"
 flock -n 9 || { echo '另一项雷达或导航操作正在进行。'; exit 1; }
 mkdir -p reports
@@ -121,9 +121,13 @@ case "$mode" in
     if [[ "${4:-}" == --live-hint ]]; then use_live_hint=true; fi
     if [[ "${5:-}" == --competition ]]; then competition=true; fi
     ;;
-  saved-map)
+  saved-map|demoday)
+    if [[ "$mode" == demoday ]]; then
+      saved="$root/maps/129-lab-demo-map/room.yaml"
+    else
+      saved=${2:-}
+    fi
     mode=navigation
-    saved=${2:-}
     [[ -s "$saved" && -s "${saved%.yaml}.pgm" && ! -e "${saved%/*}/INCOMPLETE" ]] ||
       fail '指定地图不完整。'
     ;;
