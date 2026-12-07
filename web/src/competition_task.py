@@ -217,33 +217,37 @@ class CompetitionTask:
             s['token'].prestarted_lift_target = None
         self.controller.submit({'type':'arm.fixed_hold2', 'arm':'left'}, s['token'])
         fast=s.get('mode')=='fast'
+        demoday=s.get('mode')=='demoday'
         pregrasp=load_pregrasp() if fast else None
-        self.controller.submit(({'type':'arm.joints','arm':'right','joints':pregrasp}
-                                if fast else {'type':'arm.avoidance_preset', 'arm':'right'}),s['token'])
+        if not demoday:
+            self.controller.submit(({'type':'arm.joints','arm':'right','joints':pregrasp}
+                                    if fast else {'type':'arm.avoidance_preset', 'arm':'right'}),s['token'])
         self._save(s, 'left_hold_requested', 'J1-J6 0/0/90/0/0/0 deg; gripper closed')
-        self._save(s, 'right_pregrasp_requested' if fast else 'right_avoidance_requested',
-                   str(pregrasp) if fast else 'J1-J6 0/0/65/-65/0/0 deg; gripper unchanged')
+        if not demoday:
+            self._save(s, 'right_pregrasp_requested' if fast else 'right_avoidance_requested',
+                       str(pregrasp) if fast else 'J1-J6 0/0/65/-65/0/0 deg; gripper unchanged')
         deadline = time.monotonic() + LEFT_HOLD_TIMEOUT_S
         while time.monotonic() < deadline:
             self._check(s)
             snapshot = self.controller.snapshot()
             left = snapshot['left_fixed_hold2']
-            right = snapshot['right_avoidance_preset']
+            right = None if demoday else snapshot['right_avoidance_preset']
             if fast:
                 arm=snapshot['arms']['right']
                 errors=([abs(math.degrees(q)-target) for q,target in zip(arm['joints'],pregrasp)]
                         if arm.get('fresh') and len(arm.get('joints',[]))==6 else [])
                 right=dict(right,max_error_deg=max(errors) if errors else None,
                            arrived=bool(errors and max(errors)<=right['tolerance_deg']))
-            if left['arrived'] and right['arrived']:
+            if left['arrived'] and (demoday or right['arrived']):
                 self._save(s, 'left_hold_ready', 'max joint error %.3f deg' % left['max_error_deg'])
                 if fast:s['pregrasp_completed_at']=time.time()
-                self._save(s, 'right_pregrasp_ready' if fast else 'right_avoidance_ready', 'max joint error %.3f deg' % right['max_error_deg'])
+                if not demoday:
+                    self._save(s, 'right_pregrasp_ready' if fast else 'right_avoidance_ready', 'max joint error %.3f deg' % right['max_error_deg'])
                 self.controller.release_motion(s['token'])
                 s['token'] = None
                 return
             s['cancel'].wait(.05)
-        raise ValueError('左右臂预设点位 60 秒内未进入每轴 ±2°')
+        raise ValueError(('左臂' if demoday else '左右臂')+'预设点位 60 秒内未进入每轴 ±2°')
 
     def _wait(self, s, function):
         """Cancellation can discard a slow model reply; it never executes tools itself."""

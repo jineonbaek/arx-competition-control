@@ -124,6 +124,27 @@ class CompetitionTests(unittest.TestCase):
         self.action('continue');self.wait('completed')
         self.assertEqual(self.adapter.calls.count(('lift',(0.,))),1)
 
+    def test_demoday_leaves_right_arm_at_current_pose_without_avoidance_check(self):
+        original_snapshot=self.controller.snapshot
+        initial_right=original_snapshot()['arms']['right']['joints']
+        def snapshot():
+            value=original_snapshot()
+            value.pop('right_avoidance_preset')
+            return value
+        self.controller.snapshot=snapshot
+        self.task.action('browser',dict(action='start',request_id='demoday-no-right-preset',
+            expected_epoch=self.controller.command_epoch,environment_clear=True,mode='demoday'))
+        self.wait('completed')
+        arms=[call for call in self.adapter.calls if call[0]=='arm']
+        self.assertEqual(len(arms),1)
+        self.assertEqual(arms[0][1][1],[math.radians(value) for value in LEFT_HOLD_2_JOINTS_DEG])
+        self.assertEqual(original_snapshot()['arms']['right']['joints'],initial_right)
+        events=[row['event'] for row in self.task.active['logs']]
+        self.assertIn('left_hold_ready',events)
+        self.assertNotIn('right_avoidance_requested',events)
+        self.assertNotIn('right_avoidance_ready',events)
+        self.assertEqual([row[1] for row in self.trace if row[0]=='start'],[key for key,_ in STAGES])
+
     def test_failed_carry_never_requests_lowering(self):
         self.modules['carry'].status='failed'
         self.action('start');self.wait('needs_attention')
