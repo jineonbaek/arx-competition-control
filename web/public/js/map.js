@@ -152,11 +152,48 @@ function draw() {
     return [left + (c * dx + s * dy) / grid.resolution * scale,
       top + (grid.height - (-s * dx + c * dy) / grid.resolution) * scale];
   }
+  const route = taskKey === 'demoday' && connected && grid.frame === 'map' && latest.route?.available
+    ? latest.route.definition?.points : null;
+  if (route?.length > 1) {
+    ctx.save();
+    ctx.beginPath();
+    route.forEach(({pose: [x, y]}, i) => {
+      const point = project(x, y);
+      i ? ctx.lineTo(...point) : ctx.moveTo(...point);
+    });
+    ctx.strokeStyle = '#08745b';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 4]);
+    ctx.stroke();
+    ctx.restore();
+  }
   const path = latest.path;
   if (connected && path && path.frame === grid.frame && path.age_s + (performance.now()-received)/1000 < 5) {
     ctx.beginPath(); ctx.strokeStyle = '#1380b6'; ctx.lineWidth = 2.5;
     path.points.forEach(([x,y], i) => { const p = project(x,y); i ? ctx.lineTo(...p) : ctx.moveTo(...p); });
     ctx.stroke();
+  }
+  if (route?.length) {
+    ctx.save();
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    let via = 0;
+    for (const point of route) {
+      const [x, y] = project(...point.pose);
+      const label = point.point_id === 'point_1' ? 'T1' : point.point_id === 'point_2' ? 'T2'
+        : point.type === 'via' ? String(++via) : '•';
+      ctx.beginPath();
+      ctx.arc(x, y, 10, 0, 2 * Math.PI);
+      ctx.fillStyle = point.type === 'task' ? '#133f35' : '#08745b';
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.fillText(label, x, y);
+    }
+    ctx.restore();
   }
   const pose = latest.pose;
   if (pose && pose.frame === grid.frame) {

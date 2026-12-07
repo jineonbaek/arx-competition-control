@@ -6,7 +6,7 @@
   <title>ARX · 129demoday</title>
   <link rel="stylesheet" href="css/map.css">
   <link rel="stylesheet" href="css/demoday.css">
-  <script type="module" src="js/map.js"></script>
+  <script type="module" src="js/map.js?v=route-preview"></script>
   <script type="module" src="js/demoday.js"></script>
 </head>
 <body data-task-key="demoday" data-task-endpoint="/api/demoday-task">
@@ -36,8 +36,8 @@
 
     <section class="map-panel">
       <div class="toolbar"><h1>实时地图</h1><span id="connection" role="status">连接中</span></div>
-      <div class="viewport"><canvas id="map" aria-label="雷达地图、机器人位置和规划路径"></canvas><p id="empty">等待 /pb/map 地图数据</p></div>
-      <div class="legend"><span>深色 · 障碍</span><span>灰色 · 未知</span><span>蓝线 · 规划路径</span><span>橙色箭头 · 机器人</span></div>
+      <div class="viewport"><canvas id="map" aria-label="雷达地图、路线点位、机器人位置和规划路径"></canvas><p id="empty">等待 /pb/map 地图数据</p></div>
+      <div class="legend"><span>深色 · 障碍</span><span>灰色 · 未知</span><span>绿虚线 · 点位顺序</span><span>蓝线 · 实时规划</span><span>橙色箭头 · 机器人</span></div>
       <p id="map-info">地图坐标尚未就绪</p>
       <p>地图使用导航坐标系；比赛场地图需完成现场配准后叠加。</p>
 <section><h2>定位</h2><strong id="pose-state">等待反馈</strong><p id="pose-value">—</p><p id="pose-age">—</p><p id="path-state">—</p></section>
