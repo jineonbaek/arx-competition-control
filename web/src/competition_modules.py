@@ -64,7 +64,10 @@ class GraspModule:
                         {'type':'lift.stop'}):
             controller.submit(command, context['token'])
         state['worker'].join(2.)
-        return dict(stopped=not state['worker'].is_alive())
+        if state['worker'].is_alive():
+            return dict(stopped=False)
+        controller.confirm_interrupted_arm_stop(context['token'], 'right')
+        return dict(stopped=True)
 
     def resume(self, context):
         raise ValueError('抓取阶段恢复动作尚未接入；保留原回执，不重跑已执行动作')

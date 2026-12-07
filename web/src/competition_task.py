@@ -457,6 +457,8 @@ class CompetitionTask:
 
     def _finish(self, s, status, reason):
         stopped = status == 'completed' or self._stop_module(s)
+        if not stopped:
+            reason = s['reason'] or reason
         pick=self.modules.get('pick')
         if s.get('lift_prepositioned'):
             try:
@@ -473,7 +475,10 @@ class CompetitionTask:
             if callable(getattr(pick,'discard_prewarm',None)):pick.discard_prewarm()
         except Exception as error:self.controller.log('视觉预热清理失败：'+str(error)[:200],'warning')
         with self.lock:
-            if s['cancel'].is_set(): status, reason = 'paused', '操作员停止'
+            if s['cancel'].is_set():
+                status = 'paused'
+                if stopped:
+                    reason = '操作员停止'
             s.update(status=status, reason=reason or s['reason'])
             if status!='completed':
                 for extra in ('finish_forward','release_after_chassis'):

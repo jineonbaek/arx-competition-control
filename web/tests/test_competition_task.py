@@ -346,6 +346,68 @@ class CompetitionTests(unittest.TestCase):
 
 
 class RecoveryModelTests(unittest.TestCase):
+    def test_grasp_stop_retry_releases_only_after_ack_and_fresh_rest(self):
+        from concurrent.futures import Future
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        now = 100.
+        adapter = FakeAdapter()
+        adapter.pending_arm_stops = {}
+        driver = dict(driver_instance='right-test', command_epoch=1, status='failed',
+                      ready=True, enabled=True, manual_joint_active=False,
+                      reference_from_trajectory=False)
+        adapter.trajectory_status = lambda side: dict(driver)
+        accepted = False
+        advancing = False
+
+        def stop(side):
+            driver['command_epoch'] += 1
+            future = Future()
+            future.set_result(SimpleNamespace(success=accepted))
+            adapter.pending_arm_stops[side] = future
+
+        adapter.arm_stop = stop
+        config = configured()
+        for side in ('right', 'left'):
+            config['arms'][side]['stop_service'] = '/test/' + side
+        controller = Controller(config, adapter, lambda: now)
+
+        def sample(delay=0.):
+            nonlocal now
+            now += delay
+            controller.update_body(5., [0.] * 4, 0., 0., 0.)
+            controller.update_arm('left', [0.] * 6, -1., [0.] * 6)
+            if advancing or delay == 0.:
+                controller.update_arm('right', [0.] * 6, -1., [0.] * 6)
+
+        sample()
+        token = controller.reserve_motion(controller.command_epoch)
+        controller.begin_contact_stop(token)
+        controller.interrupt_motion(token)
+        battery = SimpleNamespace(lock=threading.RLock())
+        grasp = GraspModule(battery)
+        worker = threading.Thread()
+        worker.start()
+        worker.join()
+        with tempfile.TemporaryDirectory() as folder, patch('control.time.sleep', side_effect=sample):
+            grasp.runs['pick'] = dict(store=SimpleNamespace(path=Path(folder)), runner=None, worker=worker)
+            context = dict(request_id='pick', controller=controller, token=token)
+            with self.assertRaises(Rejected):
+                grasp.stop(context)
+            with self.assertRaises(Rejected):
+                controller.release_motion(token)
+            accepted = True
+            with self.assertRaises(Rejected):
+                grasp.stop(context)
+            with self.assertRaises(Rejected):
+                controller.release_motion(token)
+            advancing = True
+            sample()
+            self.assertEqual(grasp.stop(context), dict(stopped=True))
+            controller.release_motion(token)
+            self.assertFalse(controller.snapshot()['motion_reserved'])
+
     def test_demoday_grasp_adapter_selects_dedicated_flow_and_prepositions_552(self):
         battery=Mock();battery.lock=threading.RLock();battery.task_settings={'lift_target_rad':12.52}
         grasp=GraspModule(battery);controller=Mock()

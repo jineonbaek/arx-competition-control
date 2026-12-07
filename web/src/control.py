@@ -235,6 +235,60 @@ class Controller:
                 raise Rejected('阻塞停止控制权已变化')
             token.contact_stop_pending = False
 
+    def confirm_interrupted_arm_stop(self, token, side):
+        """Retry a failed grasp stop without allowing any further motion."""
+        with self.lock:
+            if not isinstance(token, _MotionToken) or not token.contact_stop_pending:
+                return
+            if token is not self.motion_owner or not self.motion_interrupted:
+                raise Rejected('阻塞停止控制权已变化')
+            before = self.adapter.trajectory_status(side)
+            if not before or not self.config['arms'][side].get('stop_service'):
+                raise Rejected('右臂驱动停止反馈不可用')
+            self.submit({'type': 'arm.stop', 'arm': side}, token)
+            future = getattr(self.adapter, 'pending_arm_stops', {}).get(side)
+            if future is None:
+                raise Rejected('右臂停止回执不可用')
+
+        deadline = self.clock() + 3.
+        last_stamp = self.clock()
+        history = deque()
+        hold_epoch = None
+        while self.clock() < deadline:
+            with self.lock:
+                if token is not self.motion_owner or not self.motion_interrupted:
+                    raise Rejected('阻塞停止控制权已变化')
+                state = self.adapter.trajectory_status(side)
+                if state and state['driver_instance'] != before['driver_instance']:
+                    raise Rejected('右臂停止期间驱动实例已变化')
+                if future.done() and future.result().success is not True:
+                    raise Rejected('右臂驱动未确认停止')
+                held = (future.done() and state and state['ready'] and state['enabled']
+                        and state['command_epoch'] > before['command_epoch']
+                        and state['status'] in ('idle', 'failed', 'reference_complete')
+                        and state.get('reference_from_trajectory') is False
+                        and state.get('manual_joint_active') is False)
+                row = self.arms[side]
+                if not held or not self.fresh(row):
+                    last_stamp = self.clock()
+                    history.clear()
+                    hold_epoch = None
+                elif hold_epoch != state['command_epoch']:
+                    hold_epoch = state['command_epoch']
+                    last_stamp = self.clock()
+                    history.clear()
+                elif row['received'] > last_stamp:
+                    last_stamp = row['received']
+                    history.append((last_stamp, row['joints'][:]))
+                    while last_stamp - history[0][0] > .6:
+                        history.popleft()
+                    if (len(history) >= 3 and last_stamp - history[0][0] >= .25
+                            and np.max(np.ptp([joints for _, joints in history], axis=0)) <= .002):
+                        token.contact_stop_pending = False
+                        return
+            time.sleep(.05)
+        raise Rejected('右臂停止后尚未确认实测停稳')
+
     def release_motion(self, token):
         """Stop any leftover trajectory and return ownership when the executor exits."""
         with self.lock:
