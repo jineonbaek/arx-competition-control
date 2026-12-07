@@ -27,7 +27,8 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
         self.pipeline=importlib.util.module_from_spec(spec)
         with patch.dict(sys.modules,target=self.target):spec.loader.exec_module(self.pipeline)
         self.judge_class=self.pipeline.QwenJudge
-        self.judge=SimpleNamespace(records=[],select=Mock(return_value={'status':'selected','candidate_id':1}),
+        self.judge=SimpleNamespace(records=[],select=Mock(side_effect=lambda *a,**kw:
+            {'status':'selected',**({'bbox_xyxy':[8,8,32,32]} if kw.get('coarse') else {'candidate_id':1})}),
             review=Mock(side_effect=AssertionError('No extra Qwen mask review')))
         self.pipeline.QwenJudge=Mock(return_value=self.judge)
         self.model_module=types.ModuleType('models');self.model_module.VisionModels=Mock()
@@ -62,6 +63,9 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
         self.assertEqual(result['path'],'qwen_fallback')
         self.assertEqual(result['reference_image_ids'],['demoday-d405-first'])
         local.assert_not_called();self.judge.select.assert_called_once();self.judge.review.assert_not_called()
+        self.assertEqual(self.judge.select.call_args.args[2],[])
+        self.assertIs(self.judge.select.call_args.kwargs.get('coarse'),True)
+        self.assertEqual(result['coarse_selection']['bbox_xyxy'],[8,8,32,32])
         np.testing.assert_array_equal(self.worker.head_target,[180.,30.,510.])
         self.assertNotIn('base_from_object',self.worker.pose)
         self.assertEqual(self.worker.pose['est'],'cached estimator')
@@ -201,6 +205,8 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
         result,local=self.segment('demo-d435',chosen=(self.row,self.mask,.95),pickup_flow='demoday')
         self.assertEqual(result['path'],'qwen_fallback')
         local.assert_not_called();self.judge.select.assert_called_once()
+        self.assertEqual(len(self.judge.select.call_args.args[2]),1)
+        self.assertFalse(self.judge.select.call_args.kwargs.get('coarse',False))
         np.savez(self.root/'frame.npz',camera_id='d405')
         result,local=self.segment('demo-d405',chosen=(self.row,self.mask,.95),pickup_flow='demoday',
             location={'surface_base_mm':[110.,25.,510.]})

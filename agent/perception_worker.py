@@ -142,7 +142,7 @@ class Models:
             judge=QwenJudge(ROOT/'agent/.secrets/qwen.env')
             try:
                 report=run_frame(vision,judge,image,reference,qwen_task,output,camera=selection_camera,
-                                 review_mask=False,dino_prompt=dino_prompt)
+                                 force_fallback=reselect,review_mask=False,dino_prompt=dino_prompt)
             except AgentError as error:
                 if error.code not in ('model_protocol_error','model_http_error','model_unavailable'):raise
                 report=dict(status='needs_new_observation',selection=dict(status='not_found'),

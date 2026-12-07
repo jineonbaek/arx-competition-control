@@ -60,6 +60,8 @@ def observe(registry,camera,call_id,*,force_qwen=False,observation_id=None):
         name={'local_candidate':'D405 继承已有目标，完成本地关联与分割',
               'pose_tracking':'D405 继续跟踪已有电池目标',
               'qwen_fallback':'D405 本地定位未确认，已调用 Qwen 重新识别'}.get(recognition.get('path'))
+        if force_qwen and recognition.get('path')=='qwen_fallback':
+            name='D405 CAD 复核失败后，已调用 Qwen 直接框选电池'
         if name:registry.store.event('demoday_observer',dict(name=name,path=recognition['path'],status=recognition['status']))
     location=None
     status='recognition_rejected'
