@@ -100,7 +100,8 @@ class Models:
         vision=FrameModels(self.vision)
         chosen=None;method='local_candidate';tracking_error=None
         initial_demoday_target=args.get('pickup_flow')=='demoday' and camera not in self.demoday_targets
-        force_qwen=initial_demoday_target and camera=='d435'
+        reselect=(args.get('force_qwen') is True and args.get('pickup_flow')=='demoday' and camera=='d405')
+        force_qwen=initial_demoday_target and camera=='d435' or reselect
         # Preserve Plan F selection without Plan A's fixed D435 corner exclusion.
         selection_camera=None if args.get('pickup_flow')=='demoday' else camera
         observation_stage='first' if self.head_target is None else 'reobserve'
@@ -157,12 +158,13 @@ class Models:
                 selection=dict(status='selected',candidate_id=row['candidate_id'],reason=method),
                 review=dict(status='accepted',reason='Local mask, depth and target association'),
                 geometry=mask_geometry(mask),sam2_predicted_iou=score,candidates=candidates)
-        if report.get('status')=='perception_accepted' and (initial_demoday_target or camera=='d435' or
+        if report.get('status')=='perception_accepted' and (reselect or initial_demoday_target or camera=='d435' or
                 (camera=='d405' and args.get('vision_mode')=='plan_f' and self.head_target is None)):
             from .battery_observation import surface_location
             mask=np.asarray(Image.open(output/'mask.png'))>0
             try:
                 self.head_target=np.asarray(surface_location(frame,mask)['surface_base_mm'])
+                if reselect:self.pose.pop('base_from_object',None)
                 if initial_demoday_target:self.demoday_targets.add(camera)
             except ValueError:
                 # Plan F keeps the existing depth rejection and retry in observe().

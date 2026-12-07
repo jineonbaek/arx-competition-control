@@ -213,7 +213,14 @@ class BatteryExecutionTools(WorkflowTools):
             # External call IDs cannot contain '/', so retries cannot overwrite their artifacts.
             attempt_id=call_id+'/retry_'+str(len(attempts))
             if name=='preview_battery_grasp' and camera=='d405':
-                observed=self._dispatch('observe_battery',{'camera':'d405'},attempt_id)
+                observe_args={'camera':'d405'}
+                if (result.get('status')=='pose_rejected'
+                        and self.store.state.get('battery_task_settings',{}).get('pickup_flow')=='demoday'):
+                    observe_args.update(force_qwen=True,observation_id=current['observation_id'])
+                    self.store.event('demoday_observer',dict(
+                        name='CAD 复核失败，立即调用 D405 Qwen 在当前图像重新选择电池',
+                        observation_id=current['observation_id']))
+                observed=self._dispatch('observe_battery',observe_args,attempt_id)
                 if observed.get('status')!='localized':
                     attempts.extend(observed['recovery']['attempts'])
                     result=observed

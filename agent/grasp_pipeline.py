@@ -48,7 +48,7 @@ def gpu_slot():
         yield
 
 
-def segment(store,ident,output,cancelled):
+def segment(store,ident,output,cancelled,*,force_qwen=False):
     camera=store.observation(ident).get("camera_id","d405")
     image=store.image_path(ident,camera)
     log=output/"recognition.log"
@@ -57,6 +57,7 @@ def segment(store,ident,output,cancelled):
         arguments=dict(frame=str(frame_path(store,ident)),image=str(image),output=str(output))
         arguments['vision_mode']=store.state.get('battery_task_settings',{}).get('vision_mode','d405')
         arguments['pickup_flow']=store.state.get('battery_task_settings',{}).get('pickup_flow')
+        if force_qwen:arguments['force_qwen']=True
         profile=store.state.get('battery_task_settings',{}).get('recognition_profile')
         if profile:
             if arguments['pickup_flow']=='demoday':profile=profile.get('camera_profiles',{}).get(camera,profile)

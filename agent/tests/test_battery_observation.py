@@ -26,6 +26,24 @@ class ObservationTests(unittest.TestCase):
         f['base_from_color'][:3,3]=[.2,-.25,.5]
         return f
 
+    def test_cad_reselection_uses_frozen_d405_without_new_capture(self):
+        f=frame();f['camera_id']=np.array('d405')
+        blob=io.BytesIO();np.savez(blob,**f)
+        observation=save_frame(self.store,blob.getvalue(),source='test',camera='d405')
+        def recognize(store,ident,output,cancelled,**options):
+            from PIL import Image
+            self.assertEqual(ident,observation['observation_id'])
+            self.assertEqual(options,{'force_qwen':True})
+            Image.fromarray(np.full((20,30),255,np.uint8)).save(output/'mask.png')
+            return dict(status='perception_accepted',path='qwen_fallback')
+        with patch('agent.battery_observation.capture') as capture, \
+                patch('agent.battery_observation.segment',side_effect=recognize):
+            result=observe(self.tools,'d405','cad-reselect',force_qwen=True,
+                           observation_id=observation['observation_id'])
+        capture.assert_not_called()
+        self.assertEqual(result['status'],'localized')
+        self.assertEqual(result['observation_id'],observation['observation_id'])
+
     def test_head_archive_keeps_camera_transform_and_range(self):
         f=self.head_frame();buf=io.BytesIO();np.savez(buf,**f)
         obs=save_frame(self.store,buf.getvalue(),source='test',camera='d435')

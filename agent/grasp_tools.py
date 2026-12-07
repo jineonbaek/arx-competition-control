@@ -30,7 +30,11 @@ class GraspTools(ToolRegistry):
     def _dispatch(self,name,a,call_id):
         try:
             if name=="plan_coarse_alignment":return plan_coarse(self,a["observation_id"],call_id)
-            if name=="observe_battery":return observe(self,a["camera"],call_id)
+            if name=="observe_battery":
+                if a.get('force_qwen') is True:
+                    return observe(self,a['camera'],call_id,force_qwen=True,
+                                   observation_id=a.get('observation_id'))
+                return observe(self,a["camera"],call_id)
             if name=="capture_grasp_scene":return grasp_scene.capture(self)
             if name=="preview_battery_grasp":
                 for key in ("grasp_preview","grasp_preview_sha256","battery_pick_plan"):

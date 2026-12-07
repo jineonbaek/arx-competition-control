@@ -37,7 +37,7 @@ def surface_location(frame, mask):
         note='可见表面粗位置，不是提手夹持点；升降后必须由 D405 重测。')
 
 
-def observe(registry,camera,call_id):
+def observe(registry,camera,call_id,*,force_qwen=False,observation_id=None):
     registry.progress('observe_'+camera)
     for key in ('grasp_preview','grasp_preview_sha256','battery_pick_plan'):
         registry.store.state.pop(key,None)
@@ -47,14 +47,15 @@ def observe(registry,camera,call_id):
         registry.store.state.pop('coarse_alignment',None)
         latest.pop('d405',None)
     registry.store.save()
-    observation=capture(registry,camera)
+    observation=(registry.store.observation(observation_id) if observation_id else capture(registry,camera))
     ident=observation['observation_id']
     latest[camera]=ident
     registry.store.save()
     output=registry.store.path/'battery-observations'/call_id
     output.mkdir(parents=True,exist_ok=True)
     with gpu_slot():
-        recognition=segment(registry.store,ident,output,lambda:registry.store.cancelled)
+        options={'force_qwen':True} if force_qwen else {}
+        recognition=segment(registry.store,ident,output,lambda:registry.store.cancelled,**options)
     if camera=='d405' and registry.store.state.get('battery_task_settings',{}).get('pickup_flow')=='demoday':
         name={'local_candidate':'D405 继承已有目标，完成本地关联与分割',
               'pose_tracking':'D405 继续跟踪已有电池目标',

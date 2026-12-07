@@ -57,6 +57,46 @@ class PlanFRetryEvidenceTests(unittest.TestCase):
             result=self.tools.execute('observe_battery',{'camera':'d405'},'fresh')
         self.assertTrue(result['ok'],result)
 
+    def test_demoday_cad_rejection_calls_qwen_on_same_frame_before_retrying_pose(self):
+        self.store.state['battery_task_settings']['pickup_flow']='demoday'
+        old=self.observation(time.time());order=[]
+        def observe(registry,camera,call,**options):
+            self.assertEqual(camera,'d405')
+            self.assertEqual(options,dict(force_qwen=True,observation_id=old['observation_id']))
+            order.append('qwen');return old
+        def pipeline(store,ident,clearance,output,*args,**kwargs):
+            self.assertEqual(ident,old['observation_id'])
+            status='preview_complete' if order else 'pose_rejected'
+            order.append(status);output.mkdir(parents=True,exist_ok=True)
+            result=dict(observation_id=ident,status=status,message='fixture')
+            (output/'result.json').write_text(json.dumps(result));return result
+        with patch('agent.grasp_tools.observe',side_effect=observe),patch('agent.grasp_tools.pipeline',side_effect=pipeline):
+            result=self.tools.execute('preview_battery_grasp',
+                dict(observation_id=old['observation_id'],clearance_mm=50),'preview')
+        self.assertTrue(result['ok'],result)
+        self.assertEqual(result['data']['status'],'preview_complete')
+        self.assertEqual(order,['pose_rejected','qwen','preview_complete'])
+        self.assertNotIn('evidence_barriers',self.store.state['mission'])
+
+    def test_demoday_failed_cad_after_qwen_keeps_existing_retry_limit(self):
+        self.store.state['battery_task_settings']['pickup_flow']='demoday'
+        self.store.state['mission'].update(stage='PICK_AT_PREGRASP',approach_plan={'plan_id':'approach'},
+            evidence_barriers={'PICK_AT_PREGRASP':{'completed_at':time.time()-1,'previous_observation_ids':[]}})
+        old=self.observation(time.time())
+        def pipeline(store,ident,clearance,output,*args,**kwargs):
+            output.mkdir(parents=True,exist_ok=True)
+            result=dict(observation_id=ident,status='pose_rejected',message='fixture')
+            (output/'result.json').write_text(json.dumps(result));return result
+        with patch('agent.grasp_tools.observe',return_value=old) as observe,patch('agent.grasp_tools.pipeline',side_effect=pipeline) as preview:
+            result=self.tools.execute('preview_battery_grasp',
+                dict(observation_id=old['observation_id'],clearance_mm=50),'preview')
+        self.assertEqual(preview.call_count,3)
+        self.assertEqual(observe.call_count,2)
+        self.assertTrue(all(call.kwargs==dict(force_qwen=True,observation_id=old['observation_id'])
+                            for call in observe.call_args_list))
+        self.assertEqual(result['data']['status'],'pose_rejected')
+        self.assertTrue(result['data']['recovery']['exhausted'])
+
     def test_plan_f_retries_missing_target_without_z_search_but_plan_a_keeps_search(self):
         self.store.state['coarse_alignment']='coarse.json'
         for mode in ('plan_f','d405'):

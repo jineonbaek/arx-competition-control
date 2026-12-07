@@ -37,7 +37,7 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
         self.worker.vision.detect.return_value=[self.row]
         self.worker.vision.segment.return_value=(self.mask,.95)
 
-    def segment(self,name,chosen=None,location=None,mode='plan_f',depth_error=None,references=None,pickup_flow=None):
+    def segment(self,name,chosen=None,location=None,mode='plan_f',depth_error=None,references=None,pickup_flow=None,force_qwen=False):
         with patch.dict(sys.modules,{'target':self.target,'pipeline':self.pipeline,'models':self.model_module}), \
                 patch('agent.perception_worker.validate_frame'), \
                 patch('agent.perception_worker.local_choice',return_value=chosen) as local, \
@@ -47,8 +47,52 @@ class SelectedPerceptionProfileTests(unittest.TestCase):
                 'output':str(self.root/name),'vision_mode':mode,'dino_prompt':'selected battery',
                 'qwen_task':'selected battery task','recognition_profile_id':'battery',
                 'pickup_flow':pickup_flow,
+                'force_qwen':force_qwen,
                 'reference_images':references or {}})
         return result,local
+
+    def test_demoday_cad_reselection_bypasses_local_and_updates_target_then_resumes_local(self):
+        self.worker.head_target=np.array([100.,20.,500.])
+        self.worker.demoday_targets.update(['d435','d405'])
+        self.worker.pose={'base_from_object':np.eye(4),'est':'cached estimator'}
+        chosen=(self.row,self.mask,.95)
+        with patch('agent.perception_worker.projected_box',side_effect=AssertionError('Must reselect with Qwen')):
+            result,local=self.segment('cad-qwen',chosen=chosen,pickup_flow='demoday',force_qwen=True,
+                references=['demoday-d405-first'],location={'surface_base_mm':[180.,30.,510.]})
+        self.assertEqual(result['path'],'qwen_fallback')
+        self.assertEqual(result['reference_image_ids'],['demoday-d405-first'])
+        local.assert_not_called();self.judge.select.assert_called_once();self.judge.review.assert_not_called()
+        np.testing.assert_array_equal(self.worker.head_target,[180.,30.,510.])
+        self.assertNotIn('base_from_object',self.worker.pose)
+        self.assertEqual(self.worker.pose['est'],'cached estimator')
+        result,local=self.segment('after-cad-qwen',chosen=chosen,pickup_flow='demoday')
+        self.assertEqual(result['path'],'local_candidate')
+        np.testing.assert_array_equal(local.call_args.args[4],[180.,30.,510.])
+        self.judge.select.assert_called_once()
+
+    def test_cad_qwen_override_does_not_change_original_plan_f(self):
+        self.worker.head_target=np.array([100.,20.,500.])
+        result,local=self.segment('original-plan-f',chosen=(self.row,self.mask,.95),force_qwen=True)
+        self.assertEqual(result['path'],'local_candidate')
+        local.assert_called_once();self.judge.select.assert_not_called()
+
+    def test_demoday_cad_override_and_camera_profile_reach_worker(self):
+        from agent.grasp_pipeline import segment
+        from battery_task import DEFAULT_RECOGNITION_PROFILES
+        profile=DEFAULT_RECOGNITION_PROFILES['demoday']
+        store=Mock();store.path=self.root
+        store.state={'battery_task_settings':{'vision_mode':'plan_f','pickup_flow':'demoday','recognition_profile':profile}}
+        store.observation.return_value={'camera_id':'d405'}
+        store.image_path.return_value=self.root/'rgb.png'
+        store.perception_session.call.return_value={'status':'needs_new_observation','output':str(self.root/'source')}
+        output=self.root/'cad-forward';output.mkdir()
+        with patch('agent.grasp_pipeline.frame_path',return_value=self.root/'frame.npz'):
+            segment(store,'frozen-observation',output,lambda:False,force_qwen=True)
+        arguments=store.perception_session.call.call_args.args[1]
+        self.assertIs(arguments['force_qwen'],True)
+        self.assertEqual(arguments['recognition_profile_id'],'demoday-d405')
+        self.assertEqual(arguments['qwen_task'],profile['camera_profiles']['d405']['qwen_task'])
+        self.assertEqual(arguments['reference_images'],['demoday-d405-first'])
 
     def test_qwen_fallback_and_retry_use_selected_dino_and_qwen_prompts(self):
         for name in ('first','retry'):
