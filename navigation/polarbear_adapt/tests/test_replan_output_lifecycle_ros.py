@@ -115,6 +115,14 @@ class ReplanOutputLifecycle(unittest.TestCase):
         self.assertEqual(self.messages[-1]['type'], 'chassis.end_output')
         self.assertEqual(sum(m['type']=='chassis.end_output' for m in self.messages), 1)
 
+    def test_off_path_replans_and_finishes_the_same_goal(self):
+        self.prepare(['off_path distance=0.186m'])
+        with patch.object(self.n, 'park_navigation', side_effect=AssertionError('off_path parked')):
+            self.assertEqual(self.scoped_run(), 'arrived_stopped')
+        self.assertEqual(self.replans, 1)
+        self.check_same_goal()
+        self.assertGreater(self.after_replan_sends, 0)
+
     def test_input_outage_recovery_keeps_output_identity(self):
         self.prepare(['input outage exceeded .30 seconds'])
         self.assertEqual(self.scoped_run(), 'arrived_stopped')

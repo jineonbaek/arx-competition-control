@@ -583,7 +583,7 @@ class Controller:
                 return "等待升降停稳"
         return ""
 
-    def wrist_command(self, data, client):
+    def wrist_command(self, data, client, *, prepare_path=None):
         fields = {"type","arm","frame","position_mm","orientation_deg"}
         side = data.get("arm")
         if set(data) != fields or side not in ("left","right") or data["frame"] != "base_link":
@@ -604,6 +604,7 @@ class Controller:
             goal = self.models[side].inverse_wrist(q, h, xyz, rpy, limits)
         except ValueError as error:
             raise Rejected(str(error)) from error
+        check_path = prepare_path(q, goal) if prepare_path is not None else None
         with self.lock:
             self._check_motion_owner("arm.wrist", client)
             reason = self.wrist_reason(side)
@@ -612,6 +613,8 @@ class Controller:
             if (self.command_epoch != epoch or abs(self.body["height"]-h) > .02 or
                     max(abs(a-b) for a,b in zip(self.arms[side]["joints"], q)) > math.radians(.1)):
                 raise Rejected("规划期间指令或起姿已变化，请重新读取反馈")
+            if check_path is not None:
+                check_path(self.snapshot())
             command = {"type":"arm.joints", "arm":side, "joints":np.degrees(goal).tolist()}
             result = self._submit(command, client)
             self.command_epoch += 1

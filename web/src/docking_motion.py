@@ -97,6 +97,32 @@ class DockingMotion:
     def settled_arm(self,guard):
         return self._rest('arm',self.ctrl.clock(),guard)
 
+    def wrist(self, command, cancel, *, prepare_path):
+        self._check(cancel)
+
+        def prepare(start, goal):
+            check_path = prepare_path(start, goal)
+
+            def dispatch(state):
+                check_path(state)
+                self._check(cancel)
+                self.active = 'arm'
+
+            return dispatch
+
+        def command_finished(_):
+            status = self.ctrl.adapter.trajectory_status('right') or {}
+            return status.get('manual_joint_active') is False
+
+        try:
+            self.ctrl.wrist_command(command, self.token, prepare_path=prepare)
+            return self._rest('arm', self.ctrl.clock(), cancel, settled_when=command_finished)
+        except Exception:
+            self.hold()
+            raise
+        finally:
+            self.active = None
+
     def arm(self,segments,cancel,*,expected_start=None,expected_driver=None,geometry_preflight=None,rail_start_check=None,rail_path=False,timing_detail=None,settled_when=None):
         if self.contact_stop_pending:raise ValueError('上次阻塞停止未确认，不能启动新轨迹')
         self.arm_handle=None

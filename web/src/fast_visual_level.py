@@ -1139,6 +1139,26 @@ class FastVisualLevel:
         self.raw=receipt['feedback_raw']
         self.save(clamped=True,clamp_gripper=self.raw,clamp=receipt)
 
+    def move_dock_wrist(self, model, state, z_mm):
+        wrist=model.wrist_transform(state['arms']['right']['joints'],state['body']['height'])
+        xyz=[float(wrist[0,3]*1000.),float(wrist[1,3]*1000.),z_mm]
+        rpy=Rotation.from_matrix(wrist[:3,:3]).as_euler('xyz',degrees=True).tolist()
+        self.save(observation_source='运输姿态腕部 Z',observation_wrist_target_mm=xyz)
+
+        def prepare_path(start, goal):
+            proof=self.local_sweep(start,goal,state)
+            self.save(local_path=proof)
+            self.local_target=goal
+            return bind_approach_sweep(state,start,[proof])
+
+        command=dict(type='arm.wrist',arm='right',frame='base_link',position_mm=xyz,orientation_deg=rpy)
+        try:
+            arrival=self.motion.wrist(command,self.guard,prepare_path=prepare_path)
+        finally:
+            self.local_target=None
+        self.reached_route.append(list(arrival['arms']['right']['joints']))
+        return arrival
+
     def auto_insert_160_place(self):
         self.battery=json.loads((ROOT/'config/battery-envelope.json').read_text())
         self.slot=opening(json.loads((ROOT/'config/cabinet-profiles.json').read_text()),'demo')
@@ -1160,54 +1180,64 @@ class FastVisualLevel:
         saved=getattr(self,'saved_observation',lambda:None)()
         self.base_insert_speed=saved.get('insert_speed_mm_s',8.) if saved else 8.
         dock=self.chassis_handoff.get('taught_dock') if chassis_only else None
-        if dock:
-            if self.ctrl.snapshot()['body']['height'] < dock['lift_acceptance_rad']:
-                raise ValueError('升降低于入仓验收高度，保持夹持')
-            saved=dict(preobserve_joints_deg=dock['arm_target_deg'],preobserve_source='示教入仓姿态',
-                       tolerance_mm=(saved or {}).get('tolerance_mm',1.))
-        preobservation=None if saved else load_preobservation_waypoint(ROOT/self.route.d405_preobservation_waypoint,self.height)
         contact=np.asarray(self.contact,float);self.attachment=np.eye(4);self.attachment[:3,:3]=OBJECT_TO_TOOL
         self.attachment[:3,3]=-(OBJECT_TO_TOOL@contact)/1000.
-        target_q=np.radians(saved['preobserve_joints_deg']) if saved else np.asarray(preobservation['joints_rad'],float)
-        self.t2_observation_q=target_q.copy()
-        planned_wrist=model.wrist_transform(target_q,self.height);planned_tool=planned_wrist@tcp
         tcp_sha256=hashlib.sha256((ROOT/'config/right-grip-tcp.json').read_bytes()).hexdigest()
-        if saved:
-            self.save(observation_source=saved['preobserve_source'],observation_joints_deg=saved['preobserve_joints_deg'])
+        if dock:
+            start=self.ctrl.snapshot()
+            if start['body']['height'] < dock['lift_acceptance_rad']:
+                raise ValueError('升降低于入仓验收高度，保持夹持')
+            dock_wrist_z_mm=668.
+            arrival_state=self._timed('d405_preobservation',lambda:self.move_dock_wrist(model,start,dock_wrist_z_mm))
         else:
-            planned_lock=validate_preobservation_waypoint(preobservation,planned_wrist,planned_tool,target_q,limits,self.route,tcp_sha256)
-            self.save(planned_preobservation_lock=planned_lock)
-        def arrive():
-            measured=self.ctrl.snapshot()['arms']['right']['joints']
-            if saved and at_observation(model,tcp,measured,target_q,self.height,saved['tolerance_mm']):
-                return
-            self.arm_to(target_q,free_approach=True)
-        self._timed('d405_preobservation',arrive)
-        if saved:
-            self._timed('j4_sag_check',lambda:correct_observation_sag(
-                self.ctrl,tcp,target_q,saved['tolerance_mm'],self.guard,
-                lambda start,goal:self.arm_to(goal,start_q=start),
-                lambda value:self.save(observation_sag=value)))
-        arrival_state=self.ctrl.snapshot();self.height=float(arrival_state['body']['height'])
-        q=np.asarray(arrival_state['arms']['right']['joints'],float);T=model.wrist_transform(q,self.height)@tcp
-        planned_wrist=model.wrist_transform(target_q,self.height);planned_tool=planned_wrist@tcp
-        if not saved:preobservation=load_preobservation_waypoint(ROOT/self.route.d405_preobservation_waypoint,self.height)
-        # A custom observation point may be valid for viewing but not for
-        # insertion. Apply the existing entry-axis/branch checks before D405.
-        if saved:
-            # Custom points are saved in joint space. The stationary pose after
-            # J4 correction defines the fixed X/Z/orientation for lateral trim.
-            validate_preobservation_pose(planned_tool,target_q,limits,self.route)
-            require_joint_arrival(q,target_q,2.)
-            height_error_mm=float((T[2,3]-planned_tool[2,3])*1000.)
-            if abs(height_error_mm)>saved['tolerance_mm']:
+            preobservation=None if saved else load_preobservation_waypoint(ROOT/self.route.d405_preobservation_waypoint,self.height)
+            target_q=np.radians(saved['preobserve_joints_deg']) if saved else np.asarray(preobservation['joints_rad'],float)
+            self.t2_observation_q=target_q.copy()
+            if saved:
+                self.save(observation_source=saved['preobserve_source'],observation_joints_deg=saved['preobserve_joints_deg'])
+            else:
+                planned_wrist=model.wrist_transform(target_q,self.height)
+                planned_lock=validate_preobservation_waypoint(preobservation,planned_wrist,planned_wrist@tcp,target_q,limits,self.route,tcp_sha256)
+                self.save(planned_preobservation_lock=planned_lock)
+
+            def arrive():
+                measured=self.ctrl.snapshot()['arms']['right']['joints']
+                if saved and at_observation(model,tcp,measured,target_q,self.height,saved['tolerance_mm']):
+                    return
+                self.arm_to(target_q,free_approach=True)
+
+            self._timed('d405_preobservation',arrive)
+            if saved:
+                self._timed('j4_sag_check',lambda:correct_observation_sag(
+                    self.ctrl,tcp,target_q,saved['tolerance_mm'],self.guard,
+                    lambda start,goal:self.arm_to(goal,start_q=start),
+                    lambda value:self.save(observation_sag=value)))
+            arrival_state=self.ctrl.snapshot()
+        self.height=float(arrival_state['body']['height'])
+        q=np.asarray(arrival_state['arms']['right']['joints'],float)
+        wrist=model.wrist_transform(q,self.height);T=wrist@tcp
+        if dock or saved:
+            if dock:
+                height_error_mm=float(wrist[2,3]*1000.-dock_wrist_z_mm)
+                z_tolerance_mm=3.
+            else:
+                planned_tool=model.wrist_transform(target_q,self.height)@tcp
+                validate_preobservation_pose(planned_tool,target_q,limits,self.route)
+                require_joint_arrival(q,target_q,2.)
+                height_error_mm=float((T[2,3]-planned_tool[2,3])*1000.)
+                z_tolerance_mm=saved['tolerance_mm']
+            if abs(height_error_mm)>z_tolerance_mm:
                 raise ValueError('预观测点实测 Z 超出设定容差')
-            self.preobservation_lock=validate_preobservation_pose(T,q,limits,self.route)
-            self.preobservation_lock.update(tcp_sha256=tcp_sha256,saved_z_error_mm=height_error_mm)
+            if dock:
+                self.save(observation_wrist_z_mm=float(wrist[2,3]*1000.),observation_z_error_mm=height_error_mm)
+            else:
+                self.preobservation_lock=validate_preobservation_pose(T,q,limits,self.route)
+                self.preobservation_lock.update(tcp_sha256=tcp_sha256,saved_z_error_mm=height_error_mm)
         else:
-            self.preobservation_lock=validate_preobservation_waypoint(preobservation,
-                model.wrist_transform(q,self.height),T,q,limits,self.route,tcp_sha256)
-        self.save(preobservation_lock=self.preobservation_lock)
+            preobservation=load_preobservation_waypoint(ROOT/self.route.d405_preobservation_waypoint,self.height)
+            self.preobservation_lock=validate_preobservation_waypoint(preobservation,wrist,T,q,limits,self.route,tcp_sha256)
+        if not dock:
+            self.save(preobservation_lock=self.preobservation_lock)
         if chassis_only:
             self.save(status='prepared',phase='chassis_navigation',placement_mode=LIDAR_SPECIAL_POINT,
                       entry_source=source+'+chassis_special_point',preobservation_ready=True,

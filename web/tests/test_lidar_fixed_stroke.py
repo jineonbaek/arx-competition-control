@@ -63,6 +63,56 @@ class DistanceStrokeTests(unittest.TestCase):
 
 
 class AutomaticRouteTests(unittest.TestCase):
+    def test_taught_dock_changes_only_wrist_z_with_three_mm_arrival_tolerance(self):
+        from types import SimpleNamespace
+
+        for height_mm in (665.1, 670.9, 664.9, 671.1):
+            with self.subTest(height_mm=height_mm):
+                level=horizontal_fixtures.D405HorizontalFlowTests().make_level()
+                self.addCleanup(shutil.rmtree,level.run)
+                level.owned_handoff=dict(admission_source='lidar_point_2',placement_mode='lidar_special_point',
+                    taught_dock=dict(arm_target_deg=[80.]*6,lift_acceptance_rad=.3))
+                level.initial_q=level.ctrl.q.copy()
+                level.reached_route=[level.initial_q.tolist()]
+                level.driver='driver';level.raw=-.8
+                level.timeline=SimpleNamespace(start=lambda phase:None)
+                level._timed=lambda phase,action:action()
+                level.guard=lambda:True
+                level.arm_to=lambda *a,**kw:self.fail('dispatched a saved joint posture')
+                level.tcp[2,3]=.030
+                snapshot=level.ctrl.snapshot
+                level.ctrl.snapshot=lambda:snapshot()|dict(body=dict(height=level.height))
+                model=level.ctrl.models['right']
+                fk=model.wrist_transform
+
+                def wrist(q,height):
+                    pose=fk(q,height)
+                    pose[:3,:3]=[[0.,-1.,0.],[1.,0.,0.],[0.,0.,1.]]
+                    pose[2,3]=height_mm/1000. if q[3] else .6241
+                    return pose
+
+                model.wrist_transform=wrist
+
+                def dispatch(command,guard,*,prepare_path):
+                    self.assertEqual(command['type'],'arm.wrist')
+                    self.assertEqual(command['frame'],'base_link')
+                    self.assertEqual(command['arm'],'right')
+                    np.testing.assert_allclose(command['position_mm'],[level.initial_q[1]*1000.,0.,668.])
+                    np.testing.assert_allclose(command['orientation_deg'],[0.,0.,90.])
+                    level.ctrl.q[3]=np.radians(.5)
+                    return level.ctrl.snapshot()
+
+                level.motion=SimpleNamespace(wrist=dispatch)
+                with patch('fast_visual_level.correct_observation_sag') as sag:
+                    if abs(height_mm-668.)>3.:
+                        with self.assertRaisesRegex(ValueError,'预观测点实测 Z 超出设定容差'):
+                            level.auto_insert_160_place()
+                    else:
+                        level.auto_insert_160_place()
+                        self.assertEqual(level.state['status'],'prepared')
+                        self.assertEqual(level.state['chassis_return_route_rad'][-1],level.ctrl.q.tolist())
+                    sag.assert_not_called()
+
     def exercise(self,mode,source):
         level=horizontal_fixtures.D405HorizontalFlowTests().make_level()
         self.addCleanup(shutil.rmtree,level.run)

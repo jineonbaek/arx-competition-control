@@ -6,7 +6,7 @@ LIVE_PREFIX_DISTANCE=.6
 
 RECOVERABLE=frozenset(('map_sweep_blocked','odom_sweep_blocked','map_footprint_blocked',
  'odom_footprint_blocked','goal_blocked','replan_blocked','terminal_sweep_blocked',
- 'path_withdrawn','no_current_path','escape_new_obstacle','escape_deeper_overlap',
+ 'path_withdrawn','no_current_path','off_path','escape_new_obstacle','escape_deeper_overlap',
  'escape_overlap_reentry','escape_no_progress','escape_exception_changed',
  'escape_lease_unavailable','escape_heading_changed','path_audit_pending'))
 
