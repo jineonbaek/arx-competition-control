@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=demoday地图一键启动
+Comment=载入 DemoDay 正式地图和路线并打开任务页面
+Exec=/home/arx/arx-competition-control/navigation/desktop/start_navigation.sh demoday
+Path=/home/arx/arx-competition-control/navigation
+Terminal=true
+Icon=applications-science
+Categories=Science;Robotics;

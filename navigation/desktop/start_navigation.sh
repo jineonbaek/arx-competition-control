@@ -59,6 +59,7 @@ use_live_hint=false
 force_new=false
 competition=false
 orient=false
+demoday=false
 competition_target() {
   if session_live "$old" && [[ -f "$old/competition-map" ]]; then
     session_idle || fail '请先结束导航并停车。'
@@ -123,6 +124,7 @@ case "$mode" in
     ;;
   saved-map|demoday)
     if [[ "$mode" == demoday ]]; then
+      demoday=true
       saved="$root/maps/129-lab-demo-map/room.yaml"
     else
       saved=${2:-}
@@ -130,6 +132,9 @@ case "$mode" in
     mode=navigation
     [[ -s "$saved" && -s "${saved%.yaml}.pgm" && ! -e "${saved%/*}/INCOMPLETE" ]] ||
       fail '指定地图不完整。'
+    if $demoday; then
+      if ! problem=$(python3 desktop/demoday_route.py check "$saved" 2>&1); then fail "$problem"; fi
+    fi
     ;;
   new-map|set-map-direction)
     mode=mapping
@@ -351,5 +356,12 @@ if [[ -z "$viewer" ]];then
     /usr/bin/bash "$root/polarbear_adapt/view.sh" 9>&- || fail '无法启动 RViz。'
 else
   python3 desktop/focus_rviz.py $viewer || true
+fi
+if $demoday; then
+  if ! problem=$(python3 desktop/demoday_route.py load "$saved" 2>&1); then fail "$problem"; fi
+  echo 'DemoDay 地图与路线已就绪'
+  if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+    gio open http://127.0.0.1:9983/129demoday.html 9>&- || fail '请在浏览器打开 http://127.0.0.1:9983/129demoday.html'
+  fi
 fi
 echo "就绪：$mode"

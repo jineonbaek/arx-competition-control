@@ -82,7 +82,8 @@ class NavigationSession:
         if previous and previous['status']!='acknowledged':raise ValueError('导航上一次到访尚未确认结束')
         return definition,points,state
 
-    def _prepare_demoday_route(self,context):
+    def load_demoday_route(self,run_id,cancelled):
+        """Load the saved DemoDay route as a draft without starting it."""
         definition=json.loads(self.demoday_route.read_text(encoding='utf-8'))
         view=self.route.snapshot().get('route') or {};current=view.get('definition') or {}
         state=self.client.state();live=state.get('route') or {};task=state.get('task') or {}
@@ -92,11 +93,11 @@ class NavigationSession:
         if definition.get('map_id')!=current.get('map_id'):
             raise ValueError('DemoDay 固定路线需要其已保存地图，请先切换导航地图')
         if current==definition and view.get('status','').startswith('待开始'):return
-        ident=context['run_id']+':demoday-route'
-        if context['cancelled'].is_set():raise ValueError('DemoDay 已停止，不载入路线')
+        ident=run_id+':demoday-route'
+        if cancelled.is_set():raise ValueError('DemoDay 已停止，不载入路线')
         self.route.command('load',ident,current.get('route_id'),expected_definition=current,definition=definition)
         end=time.monotonic()+5
-        while not context['cancelled'].is_set() and time.monotonic()<end:
+        while not cancelled.is_set() and time.monotonic()<end:
             receipt=self.route.receipt(ident) or {};view=self.route.snapshot().get('route') or {}
             if receipt.get('status')=='rejected':raise ValueError(receipt.get('reason') or 'DemoDay 路线载入被拒绝')
             live=(self.client.state().get('route') or {})
@@ -104,14 +105,14 @@ class NavigationSession:
                     and live.get('route_id')==definition['route_id'] and live.get('state')=='draft'
                     and not live.get('running')):return
             if view.get('status','').startswith('编辑被拒绝'):raise ValueError(view['status'])
-            context['cancelled'].wait(.05)
+            cancelled.wait(.05)
         raise ValueError('DemoDay 保存路线载入未确认，未启动机构或导航')
 
     def prepare(self,context):
         if self.active:raise ValueError('原导航任务尚未清理')
         scope=context.get('route_scope','competition')
         if scope=='competition' and context.get('competition_mode')=='demoday' and self.demoday_route is not None:
-            self._prepare_demoday_route(context)
+            self.load_demoday_route(context['run_id'],context['cancelled'])
         definition,points,state=self.validate_start_route(scope);previous=state.get('task')
         dock=context.get('taught_dock')
         if dock and (definition['map_id']!=dock['map_id'] or definition['points'][-1].get('point_id')!='point_2'):

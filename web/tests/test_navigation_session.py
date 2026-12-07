@@ -39,10 +39,10 @@ class DemoDaySavedRouteTests(unittest.TestCase):
 
     def test_saved_route_restored_without_starting_or_changing_saved_file(self):
         original=self.path.read_bytes()
-        self.session._prepare_demoday_route(self.context)
+        self.session.load_demoday_route(self.context['run_id'], self.context['cancelled'])
         self.assertEqual(self.view['definition'],self.saved)
         self.assertEqual([a for a,_ in self.sent],['load'])
-        self.session._prepare_demoday_route(self.context)
+        self.session.load_demoday_route(self.context['run_id'], self.context['cancelled'])
         self.assertEqual(len(self.sent),1)
         self.assertEqual(self.path.read_bytes(),original)
 
@@ -51,7 +51,7 @@ class DemoDaySavedRouteTests(unittest.TestCase):
             with self.subTest(change=change):
                 self.live.update(change)
                 if 'map_id' in change:self.view['definition']['map_id']='other'
-                with self.assertRaises(ValueError):self.session._prepare_demoday_route(self.context)
+                with self.assertRaises(ValueError):self.session.load_demoday_route(self.context['run_id'], self.context['cancelled'])
                 self.assertEqual(self.sent,[])
                 self.live.update(running=False,map_id='map')
 

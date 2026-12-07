@@ -55,6 +55,6 @@
 | 重启恢复说明 | `/home/arx/129-lab-demo-重启恢复.txt` |
 | 整场、抓取和放置日志 | 仓库内 `agent/competition-runs/`、`agent/runs/`、`reports/automatic-placement-*/receipt.json`。T2 单测另存 `agent/t2-test-runs/`。 |
 
-重启后，在「导航一键启动」中选择「使用已保存地图」，再选 `129-lab-demo-map/room.yaml`。也可在 ROG 仓库根目录运行 `bash navigation/desktop/start_navigation.sh demoday` 启动定位。DemoDay 开始任务时会载入正式路线。只查看点位时，可在 RViz 用「载入为草稿」打开正式路线文件。
+重启后，先运行「ARX 一键启动与自检」，再双击 ROG 桌面上的「demoday地图一键启动」。它会在 `129-lab-demo-map/room.yaml` 上启动定位，载入正式路线为待开始，并打开 DemoDay 页面。确认定位和作业区后，在网页点「开始任务」。
 
 代码入口可从[整场任务总控](web/src/competition_task.py)、[导航交接](web/src/navigation_session.py)、[Plan F 抓取](agent/battery_flow.py)、[入仓与退出](web/src/chassis_placement.py)和[到点验收](navigation/polarbear_adapt/t2_arrival.py)查看。
