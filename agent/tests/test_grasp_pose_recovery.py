@@ -46,6 +46,35 @@ class RecoveryTests(unittest.TestCase):
         original=list(self.c.q);self.recovery.capture()
         self.c.q[0]=.2;self.recovery.capture()
         self.assertEqual(self.store.state['grasp_recovery']['point2']['joints_rad'],original)
+
+    def test_demoday_observes_before_retrying_start_pose(self):
+        self.store.state['battery_task_settings']={'pickup_flow':'demoday'}
+        tools=Tools(self.store);tools.vision_mode='plan_f'
+        execute=tools.execute;snapshot=self.c.snapshot
+        unsettled=[True];waits=[]
+
+        def read():
+            state=snapshot()
+            if unsettled[0]:state['capabilities']['right:arm.wrist']='等待升降停稳'
+            return state
+
+        def call(name,args,request_id):
+            if not tools.calls:
+                self.assertEqual((name,args['camera']),('observe_battery','d435'))
+                self.assertNotIn('grasp_recovery',self.store.state)
+            if name=='execute_battery_approach':
+                self.assertFalse(unsettled[0]);self.assertIn('grasp_recovery',self.store.state)
+            return execute(name,args,request_id)
+
+        def sleep(_):
+            waits.append(True)
+            if len(waits)==2:unsettled[0]=False
+
+        self.c.snapshot=read;tools.execute=call
+        with patch('agent.grasp_recovery.time.sleep',side_effect=sleep):
+            result=BatteryFlow(tools,review_plan=review,vision_mode='plan_f',recovery=self.recovery).run()
+        self.assertEqual(result['status'],'completed',result)
+        self.assertEqual(len(waits),2)
     def test_recovery_returns_along_completed_trace_then_moves_to_point3(self):
         self.recovery.capture();origin=list(self.c.q)
         via=np.array(origin);via[1]+=.05;end=via.copy();end[0]+=.04

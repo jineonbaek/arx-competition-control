@@ -14,6 +14,10 @@ NON_RECOVERABLE={'execution_unknown','execution_timeout','cancelled','interrupte
                  'recovery_required','invalid_flow'}
 
 
+class FeedbackNotReady(ValueError):
+    pass
+
+
 def simplify_trace(points,tolerance=np.radians(.15)):
     """Keep measured endpoints and turns for the return route."""
     q=np.asarray(points,float)
@@ -53,22 +57,43 @@ class GraspRecovery:
         arm=s.get('arms',{}).get('right',{});body=s.get('body',{});caps=s.get('capabilities',{})
         q=np.asarray(arm.get('joints'),float);lift=body.get('height')
         p=self.backend.policies['pick'];stamps=np.asarray([arm.get('received'),body.get('received')],float)
-        if (q.shape!=(6,) or not np.isfinite(q).all() or type(lift) not in (int,float)
-                or not np.isfinite(lift) or not 0<=lift<=18 or not np.isfinite(stamps).all()
-                or arm.get('fresh') is not True or body.get('fresh') is not True
-                or np.any(stamps>now) or np.any(now-stamps>p['arm_policy']['max_age_s'])
-                or np.ptp(stamps)>p['max_pair_skew_s']
-                or caps.get('right:arm.wrist')!='' or caps.get('right:gripper')!=''):
-            raise ValueError('Fresh, ready right-arm and lift feedback required')
+        max_age=p['arm_policy']['max_age_s']
+        if (q.shape!=(6,) or not np.isfinite(q).all() or arm.get('fresh') is not True
+                or not np.isfinite(stamps[0]) or not 0<=now-stamps[0]<=max_age):
+            raise FeedbackNotReady('等待新鲜右臂反馈')
+        if (type(lift) not in (int,float) or not np.isfinite(lift) or not 0<=lift<=18
+                or body.get('fresh') is not True or not np.isfinite(stamps[1])
+                or not 0<=now-stamps[1]<=max_age):
+            raise FeedbackNotReady('等待有效的升降反馈')
+        if np.ptp(stamps)>p['max_pair_skew_s']:
+            raise FeedbackNotReady('等待右臂与升降反馈同步')
+        for capability,label in (('right:arm.wrist','右腕'),('right:gripper','右夹爪')):
+            reason=caps.get(capability)
+            if reason!='':raise FeedbackNotReady(f'{label}：{reason or "能力反馈不可用"}')
         return s,q,float(lift),float(stamps.min())
 
-    def capture(self):
+    def capture(self,*,retry=False):
         if 'grasp_recovery' in self.store.state:
             if self.state.get('run_id')!=self.store.state['run_id']:raise ValueError('Point 2 belongs to another run')
             return copy.deepcopy(self.state['point2'])
         wait=getattr(self.backend,'_wait_for_feedback',None)
-        if wait is not None:wait(paired=True)
-        _,q,lift,stamp=self._snapshot()
+        if not retry and wait is not None:wait(paired=True)
+        timeout=self.backend.policies['coarse']['lift_policy']['timeout_s'] if retry else 0.
+        deadline=time.monotonic()+timeout
+        last_reason=None
+        while True:
+            try:
+                _,q,lift,stamp=self._snapshot()
+                break
+            except FeedbackNotReady as error:
+                if not retry:raise
+                reason=str(error)
+                if reason!=last_reason:
+                    self.store.event('grasp_start_wait',dict(name='抓取起始姿态等待：'+reason))
+                    last_reason=reason
+                if time.monotonic()>=deadline:
+                    raise ValueError(f'等待抓取起始姿态超时（{timeout:g} 秒）：{reason}') from error
+                time.sleep(.05)
         point=dict(joints_rad=q.tolist(),lift_rad=lift,sample_time=stamp)
         self.store.state['grasp_recovery']=dict(run_id=self.store.state['run_id'],point2=point,
             attempt=0,status='ready',outbound_trace=[q.tolist()])

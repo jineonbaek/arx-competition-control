@@ -143,11 +143,13 @@ class BatteryFlow:
     def _run(self):
         if self.flow['status']!='running':return copy.deepcopy(self.flow)
         try:
-            if self.recovery is not None:self.recovery.capture()
+            if self.recovery is not None and not self.demoday:self.recovery.capture()
             while (self.flow['index']<self.tools.config.max_tool_calls
                    or self.store.state['mission'].get('approach_plan')):
                 if self.store.cancelled:raise AgentError('cancelled','Task cancelled')
                 phase=self.flow['phase']
+                if self.demoday and self.recovery is not None and phase in ('coarse_plan','observer_execute','recover_pose'):
+                    self.recovery.capture(retry=True)
                 if phase=='fixed_coarse_plan':
                     plan=self.tools.fixed_coarse_plan()
                     self.store.state['mission'].update(stage='COARSE_PLANNED',plan=copy.deepcopy(plan),
