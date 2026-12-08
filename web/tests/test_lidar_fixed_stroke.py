@@ -63,10 +63,10 @@ class DistanceStrokeTests(unittest.TestCase):
 
 
 class AutomaticRouteTests(unittest.TestCase):
-    def test_taught_dock_changes_only_wrist_z_with_three_mm_arrival_tolerance(self):
+    def test_taught_dock_lowers_lift_before_wrist_with_three_mm_arrival_tolerance(self):
         from types import SimpleNamespace
 
-        for height_mm in (665.1, 670.9, 664.9, 671.1):
+        for height_mm in (476.1, 481.9, 475.9, 482.1):
             with self.subTest(height_mm=height_mm):
                 level=horizontal_fixtures.D405HorizontalFlowTests().make_level()
                 self.addCleanup(shutil.rmtree,level.run)
@@ -82,6 +82,7 @@ class AutomaticRouteTests(unittest.TestCase):
                 level.tcp[2,3]=.030
                 snapshot=level.ctrl.snapshot
                 level.ctrl.snapshot=lambda:snapshot()|dict(body=dict(height=level.height))
+                level.height=5.27
                 model=level.ctrl.models['right']
                 fk=model.wrist_transform
 
@@ -93,18 +94,26 @@ class AutomaticRouteTests(unittest.TestCase):
 
                 model.wrist_transform=wrist
 
+                def lower(target,guard,*,arrived_when):
+                    self.assertEqual(target,0.)
+                    for height,expected in ((0.,False),(.42,True),(1.,False),(5.27,False)):
+                        self.assertEqual(arrived_when({'body':{'height':height}}),expected)
+                    level.height=.42
+                    return level.ctrl.snapshot()
+
                 def dispatch(command,guard,*,prepare_path):
+                    self.assertEqual(level.height,.42)
                     self.assertEqual(command['type'],'arm.wrist')
                     self.assertEqual(command['frame'],'base_link')
                     self.assertEqual(command['arm'],'right')
-                    np.testing.assert_allclose(command['position_mm'],[level.initial_q[1]*1000.,0.,668.])
+                    np.testing.assert_allclose(command['position_mm'],[level.initial_q[1]*1000.,0.,479.])
                     np.testing.assert_allclose(command['orientation_deg'],[0.,0.,90.])
                     level.ctrl.q[3]=np.radians(.5)
                     return level.ctrl.snapshot()
 
-                level.motion=SimpleNamespace(wrist=dispatch)
+                level.motion=SimpleNamespace(wrist=dispatch,lift=lower)
                 with patch('fast_visual_level.correct_observation_sag') as sag:
-                    if abs(height_mm-668.)>3.:
+                    if abs(height_mm-479.)>3.:
                         with self.assertRaisesRegex(ValueError,'预观测点实测 Z 超出设定容差'):
                             level.auto_insert_160_place()
                     else:

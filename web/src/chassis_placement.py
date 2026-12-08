@@ -5,7 +5,7 @@ import math
 import threading
 import time
 import numpy as np
-from placement_policy import CHASSIS_FORWARD_SDK, CHASSIS_FORWARD_SECONDS, CHASSIS_COMPLETION_BASIS
+from placement_policy import CHASSIS_FORWARD_SDK, CHASSIS_FORWARD_SECONDS, CHASSIS_COMPLETION_BASIS, taught_dock_lift_arrived
 
 
 def load_taught_dock(path):
@@ -84,7 +84,7 @@ class ChassisReleaseModule:
             key=context['request_id']
             if key in self.runs:raise ValueError('本轮底盘放置已处理，不能重复松爪或退出')
             run=dict(status='running',phase='release',reason='',cancel=threading.Event(),released=False,
-                     returned=False,child=None,transport=None,motion=None,receipt=copy.deepcopy(receipt))
+                     returned=False,child=None,transport=None,motion=None,receipt=copy.deepcopy(receipt),dock_reviews=[])
             self.runs[key]=run
             thread=threading.Thread(target=self._run,args=(context,run,prepared),daemon=True,name='chassis-placement-return')
             run['thread']=thread;thread.start()
@@ -107,13 +107,16 @@ class ChassisReleaseModule:
             if dock:
                 def hold_at_height():
                     state=self._guard(context,run,prepared)
-                    if state['body']['height'] < dock['lift_acceptance_rad']:
-                        raise ValueError('升降低于入仓验收高度，保持夹持')
+                    if not taught_dock_lift_arrived(state):
+                        raise ValueError('升降实测不在入仓范围 (0, 1) rad，保持夹持')
 
                 self.backend.timeline.finish('ok')
                 self.backend.save(status='running',phase='chassis_dock',reason='底盘前往示教入仓完成位')
                 dock_context=context | {'docking':True}
-                run['receipt']=self._phase(run,'chassis_dock',lambda:self._retreat(dock_context,run,dock['chassis_pose'],hold_at_height))
+                try:
+                    run['receipt']=self._phase(run,'chassis_dock',lambda:self._retreat(dock_context,run,dock['chassis_pose'],hold_at_height))
+                finally:
+                    self.backend.save(dock_reviews=run['dock_reviews'])
                 if run['receipt'].get('status')!='completed' or run['receipt'].get('stationary') is not True:
                     raise ValueError('入仓完成位停稳未确认，保持夹持')
                 hold_at_height()

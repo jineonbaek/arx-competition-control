@@ -60,7 +60,7 @@ class PrepareTests(unittest.TestCase):
 
 
 class ScheduleTests(unittest.TestCase):
-    def test_demoday_dock_skips_lowering_and_timed_forward(self):
+    def test_demoday_dock_skips_lowering_during_navigation_and_timed_forward(self):
         import json
         from pathlib import Path
 
@@ -75,6 +75,11 @@ class ScheduleTests(unittest.TestCase):
             stop=lambda ctx:dict(stopped=True))
         release=scheduler.Module(fx.trace,'release_after_chassis')
         release.on_start=lambda ctx:self.assertEqual(ctx['taught_dock']['lift_acceptance_rad'],5)
+        dock_review=dict(check=1,tier='standard',verdict='arrived',position_limit_mm=20.,yaw_limit_deg=1.,
+                         position_error_mm=15.,yaw_error_deg=.5,forward_remaining_mm=12.)
+        release_start=release.start
+        release.start=lambda ctx:release_start(ctx)|dict(status='running',dock_reviews=[dock_review])
+        release.inspect=lambda ctx:dict(status='completed',dock_reviews=[dock_review])
         fx.task.modules['release_after_chassis']=release
         fx.task.action('browser',dict(action='start',request_id='dock-test',
             expected_epoch=fx.controller.command_epoch,environment_clear=True))
@@ -82,6 +87,9 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(view['mode'],'demoday')
         self.assertFalse(any(item['event']=='placement_lift_requested' for item in view['logs']))
         self.assertNotIn('finish_forward',[task['id'] for task in view['tasks']])
+        reviews=[item['detail'] for item in view['logs'] if item['event']=='dock_arrival_review']
+        self.assertEqual(len(reviews),1)
+        self.assertIn('标准档',reviews[0]);self.assertIn('+12.0 mm',reviews[0])
 
     def exercise(self,forward_failure=False):
         fx=scheduler.CompetitionTests();fx.setUp();self.addCleanup(fx.doCleanups)
@@ -163,7 +171,7 @@ class FinalizeTests(unittest.TestCase):
                 ctx['taught_dock']=dict(chassis_pose=[1.2,2.,0.],arm_target_deg=[0]*6,lift_acceptance_rad=5)
                 original=f.ctrl.snapshot
                 def feedback():
-                    state=original();state['body']['height']=5.27
+                    state=original();state['body']['height']=.42
                     state['arms']['right']['joints'][3]=np.radians(3.)
                     return state
                 f.ctrl.snapshot=feedback

@@ -8,6 +8,12 @@ LIDAR_SPECIAL_POINT = 'lidar_special_point'
 CHASSIS_FORWARD_SECONDS = 6.
 CHASSIS_FORWARD_SDK = .3
 CHASSIS_COMPLETION_BASIS = f'saved_special_point_plus_{CHASSIS_FORWARD_SECONDS:g}s_chassis'
+TAUGHT_DOCK_LIFT_TARGET_RAD = 0.
+TAUGHT_DOCK_WRIST_Z_MM = 479.
+
+
+def taught_dock_lift_arrived(state):
+    return 0. < state['body']['height'] < 1.
 
 
 def terminal_forward_seconds(chassis_insertion=False):

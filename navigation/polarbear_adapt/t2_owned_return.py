@@ -7,7 +7,7 @@ from rclpy.qos import QoSProfile,DurabilityPolicy
 from chassis_pose import valid_pose,planar
 from chassis_pose_policy import MOTION_MAX_AGE_NS
 from task_approach import TaskApproach,TaskStopReview
-from t2_arrival import ACCEPTABLE,PRECISE,T2Arrival
+from t2_arrival import ACCEPTABLE,LEGACY_YAW,PRECISE,PRECISE_YAW,T2Arrival
 from mppi_trial.stationary import StopWindow
 
 def valid_batch(msg,now_ns):
@@ -19,8 +19,20 @@ class ReturnControl:
  def __init__(self,goal,*,demoday=False,docking=False):
   self.policy=T2Arrival(goal,precise_position=ACCEPTABLE if docking else PRECISE)
   self.point=dict(id='t2-timeout-return',type='task',point_id='point_2',pose=list(goal));self.chain=None;self.review=TaskStopReview(self.point,self.policy);self.previous=np.zeros(3);self.source=None;self.stop=None
-  self.demoday=demoday
+  self.demoday=demoday;self.docking=docking
+ def _dock_review(self,mp,verdict,source):
+  goal=self.policy.goal
+  delta=goal[:2]-mp[:2]
+  position_limit,yaw_limit=self.policy.approved or (
+   self.policy.position_limit,LEGACY_YAW if self.policy.fallback else PRECISE_YAW)
+  return dict(check=self.policy.checks,tier='relaxed' if self.policy.fallback else 'standard',verdict=verdict,
+   position_limit_mm=position_limit*1000.,yaw_limit_deg=math.degrees(yaw_limit),
+   position_error_mm=float(np.linalg.norm(delta))*1000.,
+   forward_remaining_mm=float(delta@np.array([math.cos(goal[2]),math.sin(goal[2])]))*1000.,
+   yaw_error_deg=math.degrees(abs(math.remainder(goal[2]-mp[2],2*math.pi))),
+   map_pose=mp.tolist(),target_pose=goal.tolist(),source_ns=int(source*1e9))
  def update(self,msg,now):
+  evidence={}
   if not valid_batch(msg,int(now*1e9)):
    self.chain=None;self.stop=None;self.source=None;self.previous=np.zeros(3);return dict(status='waiting',command=[0.,0.,0.],reason='等待新鲜权威车位')
   mp,od=(np.asarray(planar(p),float) for p in msg.poses);source=msg.header.stamp.sec+msg.header.stamp.nanosec/1e9
@@ -37,11 +49,12 @@ class ReturnControl:
     command=np.zeros(3);stationary=self.stop.add(source,od)
     if stationary:
      verdict=self.review.check(mp,True)
-     if verdict in ('arrived','t2_fallback'):return dict(status='completed',command=[0.,0.,0.],source_ns=int(source*1e9),map_pose=mp.tolist(),odom_pose=od.tolist(),arrival=verdict,stationary=True)
-     if verdict=='park':raise ValueError('T2回位精修未确认，不能放行后续导航')
+     if self.docking:evidence['dock_review']=self._dock_review(mp,verdict,source)
+     if verdict in ('arrived','t2_fallback'):return dict(status='completed',command=[0.,0.,0.],source_ns=int(source*1e9),map_pose=mp.tolist(),odom_pose=od.tolist(),arrival=verdict,stationary=True,**evidence)
+     if verdict=='park':return dict(status='failed',command=[0.,0.,0.],reason='T2回位精修未确认，不能放行后续导航',**evidence)
      self.chain=TaskApproach(mp,od,[self.point],arrival_policy=self.policy,demoday=self.demoday);self.chain.previous_sample=(source,mp.copy(),od.copy());self.stop=None
   self.previous=command
-  return dict(status='running',command=list(map(float,command)),source_ns=int(source*1e9),map_pose=mp.tolist(),odom_pose=od.tolist())
+  return dict(status='running',command=list(map(float,command)),source_ns=int(source*1e9),map_pose=mp.tolist(),odom_pose=od.tolist(),**evidence)
 
 def main():
  goal=json.loads(sys.argv[1]);assert len(goal)==3 and np.isfinite(goal).all()

@@ -33,7 +33,7 @@ function renderCompetition(task) {
   const p=task.phase==='place' && task.placement_progress;
   const lines=[];
   if(p){
-    const phases={d405_preobservation:'进入预观测点',j4_sag_check:'检查 J4 下坠',d405_horizontal_trim:'D405 水平对齐',seat_push:'沿电池轴推入',compensate:'末段补推',verify:'D405 确认坐底',release:'松爪',exit:'原路返回',release_and_return:'松爪并返回'};
+    const phases={t2_lower_lift:'T2 升降归零',t2_wrist_z:'调整右腕高度',d405_preobservation:'进入预观测点',j4_sag_check:'检查 J4 下坠',d405_horizontal_trim:'D405 水平对齐',seat_push:'沿电池轴推入',compensate:'末段补推',verify:'D405 确认坐底',release:'松爪',exit:'原路返回',release_and_return:'松爪并返回'};
     if(phases[p.phase])lines.push(phases[p.phase]);
     if(Number.isFinite(p.measured_travel_mm))lines.push('实测推进 '+p.measured_travel_mm.toFixed(1)+' mm');
     if(p.d405_seat_attempt)lines.push('坐底复查 '+p.d405_seat_attempt+' 次');
@@ -69,7 +69,7 @@ function renderCompetition(task) {
     const events={start:'比赛开始',continue:'检查后继续',stop_requested:'请求停止',module_start:'开始子任务',
       module_inspect:'核对原任务',module_completed:'子任务完成',recovery_analysis:'异常分析',
       recovery_decision:'恢复决策',current_state_checked:'读取当前状态',competition_completed:'比赛完成',
-      competition_paused:'已停止',competition_needs_attention:'任务中断'};
+      competition_paused:'已停止',competition_needs_attention:'任务中断',dock_arrival_review:'入仓停车复核'};
     li.textContent=`${new Date(item.time*1000).toLocaleTimeString('zh-CN',{hour12:false})} ${events[item.event] || item.event} ${item.detail}`;
     return li;
   }));

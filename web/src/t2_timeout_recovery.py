@@ -73,6 +73,8 @@ class T2TimeoutRecovery:
      guard()
      if child.poll() is not None or time.monotonic()>end:raise ValueError('T2回位定位控制通道未就绪')
     result=json.loads(child.stdout.readline());guard();cmd=np.asarray(result['command'],float)
+    if context.get('docking') is True and 'dock_review' in result:
+     run['dock_reviews'].append(result['dock_review'])
     if cmd.shape!=(3,) or not np.isfinite(cmd).all() or np.linalg.norm(cmd[:2])>xy_limit+1e-6 or abs(cmd[2])>.800001:raise ValueError('T2回位低速指令无效')
     if any(cmd) and not 0<=time.time_ns()-int(result['source_ns'])<=1_000_000_000:raise ValueError('T2回位权威车位已过期')
     transport.send(cmd)

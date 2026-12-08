@@ -303,6 +303,18 @@ class CompetitionTask:
                 if record.get('timeout_phase')!=result['timeout_phase']:
                     record['timeout_phase']=result['timeout_phase'];self._save(s,'t2_timeout_progress',record['reason'])
             status = result.get('status')
+            if stage=='release_after_chassis' and context.get('taught_dock'):
+                reviews=result.get('dock_reviews',[])
+                for review in reviews[record.get('dock_reviews_logged',0):]:
+                    tier='放宽档' if review['tier']=='relaxed' else '标准档'
+                    decision=dict(arrived='通过',t2_fallback='通过',correct='继续纠偏',park='未通过')[review['verdict']]
+                    self._save(s,'dock_arrival_review',
+                        f"第 {review['check']} 次 {tier}（≤{review['position_limit_mm']:g} mm / {review['yaw_limit_deg']:.2f}°）{decision}，"
+                        f"实测 {review['position_error_mm']:.1f} mm / {review['yaw_error_deg']:.2f}°，"
+                        f"沿入仓方向余量 {review['forward_remaining_mm']:+.1f} mm（正值表示没到目标）")
+                record['dock_reviews_logged']=len(reviews)
+                if status in ('failed','stopped') and not reviews:
+                    self._save(s,'dock_arrival_review','未完成首次停稳复核')
             if status in ('completed', 'failed', 'stopped', 'unknown'):
                 return result
             self._check(s)

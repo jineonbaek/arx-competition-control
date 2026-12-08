@@ -33,6 +33,7 @@ from agent.insertion_verification import run_verified_insertion
 from mouth_push import placement_timing, PUSH_MM, axis_basis, record_cross_track, record_rotation, require_seated_release, run_fixed_stroke
 from mouth_push import require_distance_release, run_distance_stroke
 from placement_policy import CHASSIS_FORWARD_SECONDS, load_placement_mode, LIDAR_FIXED_STROKE, LIDAR_SPECIAL_POINT, VISUAL_SEATED
+from placement_policy import TAUGHT_DOCK_LIFT_TARGET_RAD, TAUGHT_DOCK_WRIST_Z_MM, taught_dock_lift_arrived
 from placement_clamp import close_for_placement,require_closed_target
 
 
@@ -1184,11 +1185,11 @@ class FastVisualLevel:
         self.attachment[:3,3]=-(OBJECT_TO_TOOL@contact)/1000.
         tcp_sha256=hashlib.sha256((ROOT/'config/right-grip-tcp.json').read_bytes()).hexdigest()
         if dock:
-            start=self.ctrl.snapshot()
-            if start['body']['height'] < dock['lift_acceptance_rad']:
-                raise ValueError('升降低于入仓验收高度，保持夹持')
-            dock_wrist_z_mm=668.
-            arrival_state=self._timed('d405_preobservation',lambda:self.move_dock_wrist(model,start,dock_wrist_z_mm))
+            self.save(phase='t2_lower_lift',reason='T2 停稳，升降目标 0 rad')
+            start=self._timed('t2_lower_lift',lambda:self.motion.lift(
+                TAUGHT_DOCK_LIFT_TARGET_RAD,self.guard,arrived_when=taught_dock_lift_arrived))
+            self.save(t2_lift_arrival_rad=start['body']['height'])
+            arrival_state=self._timed('t2_wrist_z',lambda:self.move_dock_wrist(model,start,TAUGHT_DOCK_WRIST_Z_MM))
         else:
             preobservation=None if saved else load_preobservation_waypoint(ROOT/self.route.d405_preobservation_waypoint,self.height)
             target_q=np.radians(saved['preobserve_joints_deg']) if saved else np.asarray(preobservation['joints_rad'],float)
@@ -1218,7 +1219,7 @@ class FastVisualLevel:
         wrist=model.wrist_transform(q,self.height);T=wrist@tcp
         if dock or saved:
             if dock:
-                height_error_mm=float(wrist[2,3]*1000.-dock_wrist_z_mm)
+                height_error_mm=float(wrist[2,3]*1000.-TAUGHT_DOCK_WRIST_Z_MM)
                 z_tolerance_mm=3.
             else:
                 planned_tool=model.wrist_transform(target_q,self.height)@tcp

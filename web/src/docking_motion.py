@@ -245,7 +245,7 @@ class DockingMotion:
             self.sleep(.02)
         raise ValueError('阻塞停止尚未确认，保持夹持')
 
-    def lift(self,target,cancel,*,expected_start=None,expected_driver=None):
+    def lift(self,target,cancel,*,expected_start=None,expected_driver=None,arrived_when=None):
         if type(target) not in (int,float) or not np.isfinite(target) or not 0<=target<=18:
             raise ValueError('Lift target outside 0..18rad')
         self._check(cancel);self.expected_aux_driver=expected_driver
@@ -263,8 +263,9 @@ class DockingMotion:
             if future is None or not future.done():raise ValueError('Lift command receipt unknown')
             result=future.result()
             if not result or not result.results or not all(r.successful for r in result.results):raise ValueError('Lift driver rejected target')
-            self._rest('lift',self.ctrl.clock(),cancel,target=target)
-            self.active=None;return self.ctrl.snapshot()
+            settled=self._rest('lift',self.ctrl.clock(),cancel,
+                target=target if arrived_when is None else None,settled_when=arrived_when)
+            self.active=None;return settled
         except Exception:self.hold();raise
 
     def base(self,delta,cancel,*,expected_start=None,expected_driver=None):

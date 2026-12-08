@@ -5,6 +5,7 @@ import base64
 import http.cookies
 import json
 from placement_policy import CHASSIS_FORWARD_SDK, CHASSIS_FORWARD_SECONDS, CHASSIS_COMPLETION_BASIS, LIDAR_SPECIAL_POINT
+from placement_policy import TAUGHT_DOCK_LIFT_TARGET_RAD, TAUGHT_DOCK_WRIST_Z_MM
 import mimetypes
 import os
 from pathlib import Path
@@ -174,14 +175,16 @@ def make_handler(controller, arxgent=None, depth_control=None, vision=None, foun
                     if task['id']=='place':task['label']='预观察点及 J4 补偿，保持夹持交给底盘'
                 view['target']=f'T2 → 预观察点保持 → 已保存特殊点 → 底盘前进{CHASSIS_FORWARD_SECONDS:g}秒 → 松爪、底盘退出、机械臂返回'
                 if owner.uses_taught_dock('demoday'):
-                    view['demoday_dock_target']='T2 → 右腕 Z 到 668 mm 并保持夹持 → 底盘到入仓完成位并停稳 → 松爪 → 退回 T2'
+                    view['demoday_dock_target']=(f'T2 → 升降到 {TAUGHT_DOCK_LIFT_TARGET_RAD:g} rad → '
+                        f'右腕 Z 到 {TAUGHT_DOCK_WRIST_Z_MM:g} mm 并保持夹持 → 底盘到入仓完成位并停稳 → 松爪 → 退回 T2')
                 if owner.uses_taught_dock(view.get('mode')):
                     for task in view.get('tasks',[]):
-                        if task['id']=='place':task['label']='右腕 Z 到 668 mm，保持夹持交给底盘'
+                        if task['id']=='place':task['label']=(f'升降到 {TAUGHT_DOCK_LIFT_TARGET_RAD:g} rad，'
+                            f'右腕 Z 到 {TAUGHT_DOCK_WRIST_Z_MM:g} mm，保持夹持交给底盘')
                     view['placement_backend']='taught_dock_chassis'
                     view['target']=view['demoday_dock_target']
                     view['placement_readiness']['reason']=view['target']
-                    view['insertion_policy'].update(alignment='wrist_z_668_mm',chassis_target='taught_dock_pose',terminal_forward_s=0.,
+                    view['insertion_policy'].update(alignment=f'wrist_z_{TAUGHT_DOCK_WRIST_Z_MM:g}_mm',chassis_target='taught_dock_pose',terminal_forward_s=0.,
                         terminal_forward_sdk=0.,release_after='taught_dock_pose_stopped',completion_basis='taught_dock_pose_stopped')
             if view.get('run_id'):
                 outcome=module.inspect({'request_id':view['run_id']+':place'})
