@@ -15,9 +15,9 @@ def left_error(current,goal):
  return float(-math.sin(current[2])*d[0]+math.cos(current[2])*d[1])
 
 class T2Arrival:
- def __init__(self,goal,*,precise_position=PRECISE):
+ def __init__(self,goal,*,precise_position=PRECISE,allow_fallback=True):
   self.goal=pose(goal);self.checks=0;self.fallback=False;self.approved=None
-  self.precise_position=precise_position
+  self.precise_position=precise_position;self.allow_fallback=allow_fallback
  @property
  def position_limit(self):
   return LEGACY_POSITION if self.fallback else self.precise_position
@@ -32,7 +32,7 @@ class T2Arrival:
   self.checks+=1
   if not self.fallback and stationary and self.within(current,self.precise_position,PRECISE_YAW):
    self.approved=(self.precise_position,PRECISE_YAW);return 'arrived'
-  if not self.fallback and self.checks>=2:
+  if self.allow_fallback and not self.fallback and self.checks>=2:
    if stationary and self.within(current,ACCEPTABLE,PRECISE_YAW):
     self.approved=(ACCEPTABLE,PRECISE_YAW);return 'arrived'
    self.fallback=True
@@ -44,4 +44,4 @@ class T2Arrival:
   return self.within(current,*limits)
  def revoke(self):
   self.approved=None
-  if self.checks>=2:self.fallback=True
+  if self.allow_fallback and self.checks>=2:self.fallback=True

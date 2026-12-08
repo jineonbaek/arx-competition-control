@@ -16,36 +16,35 @@ class OwnedReturn(unittest.TestCase):
    t=100.+i*.1;r=c.update(self.message(t),t)
    if r.get('status')=='completed':break
   self.assertEqual(r['status'],'completed');self.assertTrue(r['stationary']);self.assertEqual(r['command'],[0.,0.,0.])
- def test_dock_accepts_two_cm_after_stopping_but_retreat_keeps_one_cm(self):
-  dock=ReturnControl([0.,0.,0.],docking=True);retreat=ReturnControl([0.,0.,0.])
+ def test_dock_accepts_one_cm_after_stopping(self):
+  dock=ReturnControl([0.,0.,0.],docking=True)
   for i in range(15):
    t=100.+i*.1
-   result=dock.update(self.message(t,.018),t)
-   self.assertNotEqual(retreat.update(self.message(t,.018),t)['status'],'completed')
+   result=dock.update(self.message(t,.01),t)
    if i<10:self.assertNotEqual(result['status'],'completed')
    if result['status']=='completed':break
   self.assertEqual(result['status'],'completed');self.assertEqual(result['arrival'],'arrived')
   review=result['dock_review'];self.assertEqual((review['check'],review['tier'],review['verdict']),(1,'standard','arrived'))
-  self.assertAlmostEqual(review['position_error_mm'],18.);self.assertAlmostEqual(review['position_limit_mm'],20.)
-  self.assertFalse(dock.policy.terminal_ok([.018,0.,math.radians(1.1)]))
- def test_dock_reports_relaxed_tier_only_after_two_stationary_reviews(self):
+  self.assertAlmostEqual(review['position_error_mm'],10.);self.assertAlmostEqual(review['position_limit_mm'],10.)
+  self.assertFalse(dock.policy.terminal_ok([.01,0.,math.radians(1.1)]))
+ def test_dock_retries_then_parks_without_widening(self):
   dock=ReturnControl([0.,0.,0.],docking=True)
   t=100.
-  for check in (1,2):
-   response=dock.update(self.message(t,-.018),t)
+  for check in (1,2,3):
+   response=dock.update(self.message(t,-.018,odom_x=-.008),t)
    self.assertNotIn('dock_review',response)
    t+=.125
-   response=dock.update(self.message(t,-.018),t)
+   response=dock.update(self.message(t,-.008),t)
    self.assertNotIn('dock_review',response)
    for _ in range(16):
     t+=.125
-    response=dock.update(self.message(t,-.026,odom_x=-.018),t)
+    response=dock.update(self.message(t,-.018,odom_x=-.008),t)
     if 'dock_review' in response:break
    review=response['dock_review']
    self.assertEqual(review['check'],check)
-   self.assertAlmostEqual(review['forward_remaining_mm'],26.)
-   self.assertEqual((review['tier'],review['verdict']),('standard','correct') if check==1 else ('relaxed','t2_fallback'))
+   self.assertAlmostEqual(review['forward_remaining_mm'],18.)
+   self.assertEqual((review['tier'],review['verdict']),('standard','correct' if check<3 else 'park'))
+   self.assertAlmostEqual(review['position_limit_mm'],10.)
    t+=.125
-  self.assertEqual(response['status'],'completed')
-  self.assertAlmostEqual(review['position_limit_mm'],45.)
+  self.assertEqual(response['status'],'failed')
 if __name__=='__main__':unittest.main()

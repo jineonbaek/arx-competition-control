@@ -7,7 +7,7 @@ from rclpy.qos import QoSProfile,DurabilityPolicy
 from chassis_pose import valid_pose,planar
 from chassis_pose_policy import MOTION_MAX_AGE_NS
 from task_approach import TaskApproach,TaskStopReview
-from t2_arrival import ACCEPTABLE,LEGACY_YAW,PRECISE,PRECISE_YAW,T2Arrival
+from t2_arrival import LEGACY_YAW,PRECISE_YAW,T2Arrival
 from mppi_trial.stationary import StopWindow
 
 def valid_batch(msg,now_ns):
@@ -17,7 +17,7 @@ def valid_batch(msg,now_ns):
 
 class ReturnControl:
  def __init__(self,goal,*,demoday=False,docking=False):
-  self.policy=T2Arrival(goal,precise_position=ACCEPTABLE if docking else PRECISE)
+  self.policy=T2Arrival(goal,allow_fallback=not docking)
   self.point=dict(id='t2-timeout-return',type='task',point_id='point_2',pose=list(goal));self.chain=None;self.review=TaskStopReview(self.point,self.policy);self.previous=np.zeros(3);self.source=None;self.stop=None
   self.demoday=demoday;self.docking=docking
  def _dock_review(self,mp,verdict,source):
