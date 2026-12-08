@@ -13,10 +13,11 @@ POSITION=.045
 YAW=.09
 
 class TaskApproach(StraightChain):
- def __init__(self,entry_map,entry_odom,points,arrival_policy=None,*,demoday=False):
+ def __init__(self,entry_map,entry_odom,points,arrival_policy=None,*,demoday=False,docking=False):
   if len(points)!=1 or points[0].get('type')!='task' or points[0].get('point_id') not in ('point_1','point_2'):raise ValueError('invalid direct task')
   super().__init__(entry_map,entry_odom,points,demoday=demoday)
   self.demoday=demoday
+  self.docking=docking
   self.goal=pose(points[0]['pose']);self.radius=POSITION
   self.arrival_policy=(arrival_policy or T2Arrival(self.goal)) if points[0]['point_id']=='point_2' else None
  def terminal_ok(self,mp,od):
@@ -52,7 +53,7 @@ class TaskApproach(StraightChain):
   if error>limit or left>0.:
    # Aim just right of the saved point in the CURRENT body frame; no point edit.
    target=self.goal[:2]+RIGHT_BIAS*np.array([s,-c]);direction=np.array([[c,s],[-s,c]])@(target-mp[:2])
-   magnitude=float(np.linalg.norm(direction));floor=.06 if error<.06 else .14
+   magnitude=float(np.linalg.norm(direction));floor=.06 if error<.06 and not self.docking else .14
    effort=min(self.slow_xy,max(floor,1.4*magnitude))
    raw[:2]=direction/max(magnitude,1e-12)*effort-.25*self.measured[:2]
   yaw_limit=YAW if self.arrival_policy.fallback else PRECISE_YAW

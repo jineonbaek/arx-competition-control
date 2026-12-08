@@ -37,7 +37,7 @@ class ReturnControl:
    self.chain=None;self.stop=None;self.source=None;self.previous=np.zeros(3);return dict(status='waiting',command=[0.,0.,0.],reason='等待新鲜权威车位')
   mp,od=(np.asarray(planar(p),float) for p in msg.poses);source=msg.header.stamp.sec+msg.header.stamp.nanosec/1e9
   if self.chain is None:
-   self.chain=TaskApproach(mp,od,[self.point],arrival_policy=self.policy,demoday=self.demoday);self.chain.previous_sample=(source,mp.copy(),od.copy());self.source=source
+   self.chain=TaskApproach(mp,od,[self.point],arrival_policy=self.policy,demoday=self.demoday,docking=self.docking and self.demoday);self.chain.previous_sample=(source,mp.copy(),od.copy());self.source=source
   command=self.previous
   if source!=self.source:
    dt=source-self.source
@@ -52,7 +52,7 @@ class ReturnControl:
      if self.docking:evidence['dock_review']=self._dock_review(mp,verdict,source)
      if verdict in ('arrived','t2_fallback'):return dict(status='completed',command=[0.,0.,0.],source_ns=int(source*1e9),map_pose=mp.tolist(),odom_pose=od.tolist(),arrival=verdict,stationary=True,**evidence)
      if verdict=='park':return dict(status='failed',command=[0.,0.,0.],reason='T2回位精修未确认，不能放行后续导航',**evidence)
-     self.chain=TaskApproach(mp,od,[self.point],arrival_policy=self.policy,demoday=self.demoday);self.chain.previous_sample=(source,mp.copy(),od.copy());self.stop=None
+     self.chain=TaskApproach(mp,od,[self.point],arrival_policy=self.policy,demoday=self.demoday,docking=self.docking and self.demoday);self.chain.previous_sample=(source,mp.copy(),od.copy());self.stop=None
   self.previous=command
   return dict(status='running',command=list(map(float,command)),source_ns=int(source*1e9),map_pose=mp.tolist(),odom_pose=od.tolist(),**evidence)
 
